@@ -106,3 +106,11 @@ th, td { padding: .65rem .4rem; border-bottom: 1px solid #e7e0ef; }
 .activity-detail-icon img { position: absolute; transform: scaleX(-1); }
 .activity-detail-icon img:first-child { inset: auto auto 0 0; }
 .activity-detail-icon img:last-child { inset: 0 0 auto auto; }
+
+.meeting-context p { margin: 1.25rem auto; max-width: 24ch; }
+.meeting-card .activity-log { margin: 0; }
+.meeting-card .activity-log li { border-bottom: 1px solid var(--workspace-background); }
+.meeting-card .activity-log time { font-variant-numeric: tabular-nums; }
+.meeting-card .activity-pager { padding-inline: 3rem; }
+.meeting-card .activity-pager > span { white-space: nowrap; }
+.meeting-card button:focus-visible, .meeting-context button:focus-visible { outline-offset: 2px; }
