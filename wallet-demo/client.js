@@ -4,7 +4,10 @@ let challengeId, session, portfolio;
 async function request(path, options) {
   const response = await fetch(path, options);
   const data = await response.json();
-  if (!response.ok) throw Error(data.error);
+  if (!response.ok) {
+    if (response.status === 401 && path.startsWith("/portfolio")) resetPortal();
+    throw Error(data.error);
+  }
   return data;
 }
 const post = (path, data) => request(path, {
@@ -34,6 +37,7 @@ byId("verify").addEventListener("click", () => click("Verifying the signature…
   byId("proof").hidden = true;
   ({ session } = await post("/verify", { id: challengeId, signature }));
   await loadPortfolio();
+  byId("dashboard-title")?.focus();
   byId("status").textContent = "Synthetic portfolio loaded. Changes are temporary.";
 }));
 function headers() {
@@ -49,11 +53,21 @@ function updateFields() {
 async function loadPortfolio() {
   portfolio = await request("/portfolio", { headers: headers() });
   byId("issuer").textContent = portfolio.issuer;
+  if (byId("auth")) {
+    byId("auth").hidden = true;
+    byId("role").textContent = portfolio.canEdit ? "Portfolio editor" : "Read-only portfolio access";
+    byId("wallet-count").textContent = String(portfolio.wallets.length) + " tracked wallets";
+  }
   byId("wallets").replaceChildren(...portfolio.wallets.map(({ purpose, label, address }) => {
     const row = document.createElement("li");
     row.textContent = purpose + ": " + label + (address ? " (" + address + ")" : "");
     return row;
   }));
+  if (!portfolio.wallets.length) {
+    const empty = document.createElement("li");
+    empty.textContent = "No wallets are tracked for this demo issuer.";
+    byId("wallets").append(empty);
+  }
   byId("wallet-choice").replaceChildren(new Option("Add a new test wallet", ""), ...portfolio.wallets.map(wallet => new Option(wallet.label, wallet.id)));
   byId("portfolio").hidden = false;
   byId("management").hidden = !portfolio.canEdit;
@@ -78,5 +92,34 @@ byId("wallet-save").addEventListener("click", async () => {
     byId("status").textContent = error.message;
   } finally {
     button.disabled = false;
+  }
+});
+
+
+function resetPortal() {
+  session = challengeId = portfolio = undefined;
+  byId("portfolio").hidden = byId("proof").hidden = true;
+  byId("management").hidden = true;
+  byId("wallets").replaceChildren();
+  byId("wallet-choice").replaceChildren();
+  for (const id of ["message", "signature", "wallet-label", "wallet-address"]) byId(id).value = "";
+  if (byId("auth")) {
+    for (const id of ["issuer", "role", "wallet-count"]) byId(id).textContent = "";
+    byId("auth").hidden = false;
+    byId("address").value = "";
+    byId("address").focus();
+  }
+}
+byId("sign-out")?.addEventListener("click", async () => {
+  if (byId("wallet-save").disabled) return;
+  const authorization = headers();
+  resetPortal();
+  try {
+    await request("/logout", {
+      method: "POST", headers: { ...authorization, "Content-Type": "application/json" }, body: "{}"
+    });
+    byId("status").textContent = "Signed out.";
+  } catch {
+    byId("status").textContent = "Signed out of this browser view. The server session expires automatically.";
   }
 });

@@ -14,3 +14,7 @@ The challenge includes the exact audience and loopback origin, the public addres
 ## Ledger and authorization boundary
 
 Proof of wallet-key control and issuer membership are separate from the injected, issuer-scoped portfolio metadata store. A future public ledger viewer can use a general Stellar indexer keyed by public network and address, without relying on a BlockTransfer-only ledger API. Never infer membership or portal privileges from indexer records or on-chain account signers. Real membership, nonpublic wallet annotations, and personal-data joins belong behind the private authorization boundary and must not appear in public indexer outputs. The demo does not call or implement an indexer.
+
+## Figma-inspired workspace
+
+Open `/portal` on the printed loopback URL for the styled authentication and dashboard. The original `/` demo remains available. The workspace uses the same server-verified challenge and membership, shows the issuer and role returned by the server, and displays a clearly labeled fictional holder panel. It does not use a ledger adapter. Each configured test address is authorized for one synthetic issuer today, so no chooser is needed; production multi-issuer authorization and selection are not implemented. QR wallet pairing also remains unimplemented; use the manual SEP-53 message flow. The production React app and deployment routes are unchanged.

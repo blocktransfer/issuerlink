@@ -131,3 +131,29 @@ test("owner adds and edits metadata; readers, other issuers, revoked and moved m
   assert.equal((await change(owner, replacement, row.id)).status, 401);
   assert.equal((await read(owner)).status, 401);
 });
+
+test("portal assets expose no issuer data before sign-in and logout revokes the session", async t => {
+  const { member, origin, post, challenge } = await fixture(t);
+  const portal = await fetch(origin + "/portal");
+  assert.equal(portal.status, 200);
+  assert.match(portal.headers.get("content-security-policy"), /script-src 'self'/);
+  assert.match(portal.headers.get("content-security-policy"), /style-src 'self'/);
+  const html = await portal.text();
+  assert.match(html, /id="portfolio"[^>]*hidden/);
+  assert.match(html, /Illustrative fixture/);
+  assert.doesNotMatch(html, /Example Issuer \(synthetic\)/);
+  assert.match((await fetch(origin + "/portal.css")).headers.get("content-type"), /^text\/css/);
+  assert.equal((await fetch(origin + "/portal-logo.png")).status, 200);
+  assert.equal((await fetch(origin + "/portfolio")).status, 401);
+
+  const ch = await challenge();
+  const { session } = await (await post("/verify", { id: ch.id, signature: member.sign(ch.message) })).json();
+  const headers = { Authorization: "Bearer " + session };
+  const logout = caller => fetch(origin + "/logout", {
+    method: "POST", headers: { ...headers, Origin: caller, "Content-Type": "application/json" }, body: "{}"
+  });
+  assert.equal((await logout("http://other.invalid")).status, 403);
+  assert.equal((await fetch(origin + "/portfolio", { headers })).status, 200);
+  assert.equal((await logout(origin)).status, 200);
+  assert.equal((await fetch(origin + "/portfolio", { headers })).status, 401);
+});
