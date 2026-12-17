@@ -113,6 +113,15 @@ function app({ origin, member, reader, otherMember, multi = false, now = Date.no
       if (!grants.length) return send(403, { error: "No issuer access" });
       return send(200, { issuers: grants.map(grant => ({ id: grant.issuer, name: titles.get(grant.issuer) })) });
     }
+    if (req.method === "GET" && req.url === "/filings") {
+      if (!session) return send(401, { error: "Sign in to view filings" });
+      if (!current) return send(403, { error: "No issuer filing access" });
+      const filings = current.issuer === "example" ? [
+        { form: "10-Q", title: "Quarterly report example", status: "draft" },
+        { form: "8-K", title: "Current report example", status: "archived" }
+      ] : [];
+      return send(200, { filings });
+    }
     if (req.method === "GET" && req.url === "/meetings") {
       if (!session) return send(401, { error: "Sign in to view meetings" });
       if (!current) return send(403, { error: "No issuer meeting access" });

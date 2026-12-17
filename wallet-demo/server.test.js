@@ -316,3 +316,29 @@ test("Settings remains a hidden read-only view backed by the authenticated portf
   assert.equal((await fetch(origin + "/settings")).status, 404);
   assert.equal((await fetch(origin + "/settings", { method: "POST" })).status, 404);
 });
+
+test("Filings are synthetic, issuer-scoped and read-only", async t => {
+  const { origin, member, reader, memberships, challenge, post } = await fixture(t);
+  const grant = memberships.get(member.address);
+  const second = { issuer: "second", permissions: new Set(["portfolio:read"]) };
+  memberships.set(member.address, [grant, second]);
+  async function login(wallet) {
+    const ch = await challenge(wallet);
+    return (await (await post("/verify", { id: ch.id, signature: wallet.sign(ch.message) })).json()).session;
+  }
+  const token = await login(member), readerToken = await login(reader);
+  const get = (token, scope, method = "GET") => fetch(origin + "/filings", {
+    method, headers: { Authorization: "Bearer " + token, ...(scope ? { "X-IssuerLink-Issuer": scope } : {}) }
+  });
+  assert.equal((await fetch(origin + "/filings")).status, 401);
+  assert.equal((await get(token)).status, 403);
+  assert.equal((await get(readerToken, "second")).status, 403);
+  assert.equal((await get(token, "unknown")).status, 403);
+  const { filings } = await (await get(token, "example")).json();
+  assert.deepEqual(filings.map(row => row.status), ["draft", "archived"]);
+  for (const row of filings) assert.deepEqual(Object.keys(row).sort(), ["form", "status", "title"]);
+  assert.deepEqual(await (await get(token, "second")).json(), { filings: [] });
+  for (const method of ["POST", "PUT", "PATCH", "DELETE"]) assert.equal((await get(token, "example", method)).status, 404);
+  memberships.set(member.address, [grant]);
+  assert.equal((await get(token, "second")).status, 403);
+});

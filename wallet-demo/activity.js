@@ -8,6 +8,7 @@
     ["#activity", activity],
     ["#meetings", document.querySelector("#meetings")],
     ["#settings", document.querySelector("#settings")],
+    ["#filings", document.querySelector("#filings")],
   ]);
   const overview = document.querySelector("#workspace-overview");
   const nav = workspace.querySelector("nav");
@@ -17,7 +18,7 @@
     const selected = [...nav.querySelectorAll("a")].find(link => !link.hidden && link.hash === hash);
     const screen = screens.get(selected?.hash);
     for (const section of screens.values()) section.hidden = section !== screen;
-    document.getElementById("dashboard-title").hidden = screen === screens.get("#meetings") || screen === screens.get("#settings");
+    document.getElementById("dashboard-title").hidden = Boolean(screen && screen !== activity);
     overview.hidden = Boolean(screen);
     for (const link of nav.querySelectorAll("a")) {
       if (link === (selected ?? nav.querySelector("a"))) link.setAttribute("aria-current", "page");
