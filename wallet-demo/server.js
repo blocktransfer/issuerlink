@@ -81,6 +81,10 @@ function app({ origin, member, reader, otherMember, multi = false, now = Date.no
     ["/portal.css", [fs.readFileSync(path.join(__dirname, "portal.css")), "text/css; charset=utf-8"]],
     ["/portal-logo.png", [fs.readFileSync(path.join(__dirname, "../public/favicon-32x32.png")), "image/png"]]
   ]);
+  assets.set("/activity.js", [fs.readFileSync(path.join(__dirname, "activity.js")), "text/javascript; charset=utf-8"]);
+  for (const name of ["imgImage2.png", "imgXDiamondFill.svg", "imgBarChartSteps.svg", "imgHddRack.svg", "imgWallet.svg", "imgCalendarEvent.svg", "imgBuildings.svg", "imgVector.svg", "imgEllipse1.svg", "imgGroup222.svg", "imgGroup223.svg", "imgBoxArrowBg45.svg", "imgBoxArrow45.svg"]) {
+    assets.set("/portal-assets/" + name, [fs.readFileSync(path.join(__dirname, "assets", name)), name.endsWith(".png") ? "image/png" : "image/svg+xml"]);
+  }
   return createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");

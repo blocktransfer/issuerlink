@@ -7,6 +7,7 @@
   <link rel="icon" href="/portal-logo.png">
   <link rel="stylesheet" href="/portal.css">
   <script defer src="/client.js"></script>
+  <script defer src="/activity.js"></script>
 </head>
 <body class="portal">
   <main>
@@ -43,17 +44,21 @@
     </section>
     <section id="portfolio" class="workspace" hidden aria-labelledby="dashboard-title">
       <aside class="sidebar">
-        <div class="brand"><img src="/portal-logo.png" alt="" width="28" height="28"> IssuerLink</div>
+        <div class="brand"><img src="/portal-assets/imgImage2.png" alt="IssuerLink" width="83" height="83"></div>
         <nav aria-label="Issuer workspace">
-          <a href="#dashboard-title" aria-current="page">Dashboard</a>
+          <a href="#dashboard-title" aria-current="page"><img alt="" src="/portal-assets/imgXDiamondFill.svg">Dashboard</a>
+          <a id="investor-nav" href="#investors-title" hidden><img alt="" src="/portal-assets/imgBarChartSteps.svg">Investors</a>
+          <a href="#activity"><img alt="" src="/portal-assets/imgHddRack.svg">Activity</a>
+          <a id="offerings-nav" href="#issuance-title" hidden><img alt="" src="/portal-assets/imgWallet.svg">Offerings</a>
+          <span><img alt="" src="/portal-assets/imgCalendarEvent.svg">Meetings <small>Unavailable</small></span>
+          <span><img alt="" src="/portal-assets/imgBuildings.svg">Settings <small>Unavailable</small></span>
           <a href="#wallet-title">Wallet portfolio</a>
-          <a id="investor-nav" href="#investors-title" hidden>Investors</a>
         </nav>
-        <p class="nav-label">Not included in this demo</p>
-        <ul class="unavailable"><li>Activity</li><li>Offerings</li><li>Meetings</li><li>Settings</li><li>Filings</li><li>Insider Trading</li></ul>
+        <footer>IssuerLink · Local demo</footer>
       </aside>
       <div class="dashboard">
         <header><div><p class="eyebrow">Issuer workspace</p><h1 id="dashboard-title" tabindex="-1">Dashboard</h1></div><div class="workspace-actions"><button id="issuer-switch" class="secondary" type="button" hidden>Switch issuer</button><button id="sign-out" class="secondary" type="button">Sign out</button></div></header>
+        <div id="workspace-overview">
         <div class="dashboard-grid">
           <section class="summary" aria-labelledby="issuer">
             <p class="eyebrow">Authorized demo issuer</p>
@@ -109,6 +114,11 @@
             <select id="wallet-purpose"><option>Treasury</option><option>Employee grants</option><option>Restricted holdings</option><option>Operating reserve</option></select>
             <button id="wallet-save" type="button">Save wallet metadata</button>
           </section>
+        </section>
+        </div>
+        <section id="activity" aria-labelledby="activity-title" hidden>
+          <h2 id="activity-title" tabindex="-1">Activity</h2>
+          <p class="activity-disclaimer">Synthetic activity and insights. No live trades, transfers, or investor information.</p>
         </section>
       </div>
     </section>
