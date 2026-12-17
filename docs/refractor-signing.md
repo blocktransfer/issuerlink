@@ -1,0 +1,9 @@
+# Refractor signing integration: staging design
+
+[Issue #2](https://github.com/blocktransfer/issuerlink/issues/2). [Refractor](https://refractor.space/) documents storing pending Stellar transactions, collecting signatures and sharing a signing link. This is a proposed integration; no wallet, transaction, signer, callback or service credentials were used.
+
+Keep transaction construction and approval in the existing issuance service. After the authorized distribution account, asset and network are verified, freeze the unsigned envelope and record its hash, selected network, explicit time bounds and approved operations. Show source account, asset, amounts, destination, fees and signer threshold before any third-party upload. Never give a signing service a private key or send an envelope whose metadata is not approved for that service. Pending links should be treated as sensitive; completion callbacks are hints, not proof of threshold or execution.
+
+Prototype on Testnet with synthetic signers only after provider access and security/custody review. Verify the returned envelope is bound to the exact approved transaction, signatures validate for the correct network and required source accounts, and threshold weights are current. Reject an expired or replaced envelope and changed signers; never automatically regenerate or submit because a signing link expired. Keep Mainnet disabled by default and require independent authorization for any future submission. Use the existing signed-transaction and on-chain confirmation flow rather than relying on a provider status label.
+
+Test wrong network, altered XDR, replayed callback, threshold shortfall, expired sequence, and a successful public test transaction only in a separately approved sandbox. Publish any end-user TAD3 guide after the real integration, roles and supported routes have been verified.
