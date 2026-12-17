@@ -1,0 +1,169 @@
+"use strict";
+const { createHash, createPublicKey, randomBytes, verify } = require("node:crypto");
+const { createServer } = require("node:http");
+const fs = require("node:fs");
+const path = require("node:path");
+const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+const audience = "issuerlink-wallet-portfolio-demo";
+function keyFor(address) {
+  if (typeof address !== "string" || !/^G[A-Z2-7]{55}$/.test(address)) throw Error("Invalid Stellar public key");
+  let bits = 0, n = 0;
+  const bytes = [];
+  for (const c of address) {
+    bits = (bits << 5) | alphabet.indexOf(c);
+    n += 5;
+    if (n >= 8) { n -= 8; bytes.push((bits >>> n) & 255); }
+  }
+  let crc = 0;
+  for (const byte of bytes.slice(0, 33)) {
+    crc ^= byte << 8;
+    for (let i = 0; i < 8; i++) crc = ((crc << 1) ^ ((crc & 32768) ? 0x1021 : 0)) & 65535;
+  }
+  if (bytes[0] !== 48 || bytes[33] !== (crc & 255) || bytes[34] !== (crc >>> 8)) throw Error("Invalid Stellar public key");
+  return createPublicKey({ key: Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), Buffer.from(bytes.slice(1, 33))]), type: "spki", format: "der" });
+}
+function digest(message) {
+  return createHash("sha256").update("Stellar Signed Message:\n").update(message, "utf8").digest();
+}
+const purposes = new Set(["Treasury", "Employee grants", "Restricted holdings", "Operating reserve"]);
+function demoMemberships(member, reader, otherMember) {
+  const map = new Map();
+  for (const [address, issuer, owner] of [[member, "example", true], [reader, "example", false], [otherMember, "second", true]]) {
+    if (address === undefined && (!owner || issuer === "second")) continue;
+    keyFor(address);
+    if (map.has(address)) throw Error("Demo members must be distinct");
+    map.set(address, { issuer, permissions: new Set(owner ? ["portfolio:read", "portfolio:write"] : ["portfolio:read"]) });
+  }
+  return map;
+}
+function demoPortfolioStore() {
+  const walletsByIssuer = new Map([
+    ["example", [{ id: "demo-treasury", purpose: "Treasury", label: "Example treasury" }, { id: "demo-grants", purpose: "Employee grants", label: "Example grant pool" }, { id: "demo-restricted", purpose: "Restricted holdings", label: "Example restricted pool" }]],
+    ["second", []]
+  ]);
+  return {
+    list(issuer) { return walletsByIssuer.get(issuer).map(row => ({ ...row })); },
+    add(issuer, wallet) { walletsByIssuer.get(issuer).push({ ...wallet }); },
+    update(issuer, id, metadata) {
+      const row = walletsByIssuer.get(issuer).find(wallet => wallet.id === id);
+      if (!row) return undefined;
+      Object.assign(row, metadata);
+      return { ...row };
+    }
+  };
+}
+function app({ origin, member, reader, otherMember, now = Date.now, memberships = demoMemberships(member, reader, otherMember), portfolioStore = demoPortfolioStore() }) {
+  if (!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(origin)) throw Error("Loopback HTTP only");
+  const titles = new Map([["example", "Example Issuer (synthetic)"], ["second", "Second Issuer (synthetic)"]]);
+  const challenges = new Map(), sessions = new Map();
+  const token = () => randomBytes(32).toString("hex");
+  const html = fs.readFileSync(path.join(__dirname, "index.html"));
+  const script = fs.readFileSync(path.join(__dirname, "client.js"));
+  return createServer(async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    const send = (status, response) => {
+      res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify(response));
+    };
+    if (req.headers.host !== new URL(origin).host) return send(403, { error: "Unexpected host" });
+    if (req.method === "GET" && ["/", "/client.js"].includes(req.url)) {
+      res.writeHead(200, { "Content-Type": req.url === "/" ? "text/html; charset=utf-8" : "text/javascript; charset=utf-8" });
+      return res.end(req.url === "/" ? html : script);
+    }
+    const time = now();
+    for (const map of [challenges, sessions]) for (const [id, row] of map) if (row.expires <= time) map.delete(id);
+    const auth = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization || "");
+    const session = auth && sessions.get(auth[1]);
+    const access = session && memberships.get(session.address);
+    const current = access?.issuer === session?.issuer && titles.has(access?.issuer) ? access : undefined;
+    const route = /^\/portfolio\/wallets(?:\/([a-z0-9-]{1,64}))?$/.exec(req.url);
+    const read = req.method === "GET" && req.url === "/portfolio";
+    const create = req.method === "POST" && route && !route[1];
+    const edit = req.method === "PATCH" && route && route[1];
+    if (read || create || edit) {
+      if (!current?.permissions.has("portfolio:read")) return send(401, { error: "Sign in to view the portfolio" });
+      if (read) return send(200, { issuer: titles.get(current.issuer), canEdit: current.permissions.has("portfolio:write"), wallets: portfolioStore.list(current.issuer) });
+      if (!current.permissions.has("portfolio:write")) return send(403, { error: "Portfolio access is read-only" });
+    } else if (req.method !== "POST" || !["/challenge", "/verify"].includes(req.url)) {
+      return send(404, { error: "Not found" });
+    }
+    if (req.headers.origin !== origin || req.headers["content-type"] !== "application/json") return send(403, { error: "Unexpected request origin or content type" });
+    try {
+      let size = 0;
+      const chunks = [];
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > 2048) { send(413, { error: "Request too large" }); return; }
+        chunks.push(chunk);
+      }
+      const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      if (!body || Object.getPrototypeOf(body) !== Object.prototype) throw Error();
+      if (create || edit) {
+        // A membership can change while a request body is being read.
+        if (session.expires <= now() || memberships.get(session.address) !== current || !current.permissions.has("portfolio:write")) {
+          return send(403, { error: "No issuer portfolio write access" });
+        }
+        const keys = Object.keys(body).sort().join(",");
+        if (keys !== (create ? "address,label,purpose" : "label,purpose") ||
+            typeof body.label !== "string" || !/^[\p{L}\p{N} .()&'-]{1,60}$/u.test(body.label.trim()) ||
+            !purposes.has(body.purpose)) throw Error();
+        const record = { label: body.label.trim(), purpose: body.purpose };
+        if (create) {
+          keyFor(body.address);
+          const walletRows = portfolioStore.list(current.issuer);
+          if (walletRows.length >= 32) return send(409, { error: "Portfolio demo limit reached" });
+          if (walletRows.some(row => row.address === body.address)) return send(409, { error: "Address already tracked" });
+          const wallet = { id: token(), ...record, address: body.address };
+          portfolioStore.add(current.issuer, wallet);
+          return send(201, wallet);
+        }
+        const row = portfolioStore.update(current.issuer, route[1], record);
+        if (!row) return send(404, { error: "Wallet not found" });
+        return send(200, row);
+      }
+      if (req.url === "/challenge") {
+        if (Object.keys(body).length !== 1) throw Error();
+        keyFor(body.address);
+        if (challenges.size >= 256) return send(429, { error: "Too many pending challenges" });
+        const id = token(), expires = now() + 120000;
+        const message = [
+          "IssuerLink wallet sign-in demo (not a transaction).",
+          "Origin: " + origin,
+          "Audience: " + audience,
+          "Wallet: " + body.address,
+          "Nonce: " + id,
+          "Expires: " + new Date(expires).toISOString()
+        ].join("\n");
+        challenges.set(id, { address: body.address, expires, message });
+        return send(200, { id, message });
+      }
+      if (Object.keys(body).length !== 2 || typeof body.id !== "string" || !/^[a-f0-9]{64}$/.test(body.id)) throw Error();
+      const challenge = challenges.get(body.id);
+      challenges.delete(body.id);
+      if (!challenge || challenge.expires <= now()) return send(401, { error: "Challenge expired or already used" });
+      if (typeof body.signature !== "string" || !/^[A-Za-z0-9+/]{86}==$/.test(body.signature)) throw Error();
+      const signature = Buffer.from(body.signature, "base64");
+      if (signature.toString("base64") !== body.signature || !verify(null, digest(challenge.message), keyFor(challenge.address), signature)) {
+        return send(401, { error: "Invalid wallet signature" });
+      }
+      const membership = memberships.get(challenge.address);
+      if (!titles.has(membership?.issuer) || !membership.permissions.has("portfolio:read")) return send(403, { error: "No issuer portfolio access" });
+      if (sessions.size >= 64) return send(429, { error: "Too many sessions" });
+      const sessionToken = token();
+      sessions.set(sessionToken, { address: challenge.address, issuer: membership.issuer, expires: now() + 300000 });
+      return send(200, { session: sessionToken });
+    } catch {
+      return send(400, { error: "Invalid request" });
+    }
+  }).on("error", () => { process.exitCode = 1; });
+}
+if (require.main === module) {
+  const port = Number(process.env.ISSUERLINK_WALLET_DEMO_PORT || 4177);
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error("Invalid demo port");
+  const origin = "http://127.0.0.1:" + port;
+  app({ origin, member: process.env.ISSUERLINK_WALLET_DEMO_MEMBER, reader: process.env.ISSUERLINK_WALLET_DEMO_READER, otherMember: process.env.ISSUERLINK_WALLET_DEMO_OTHER_MEMBER }).listen(port, "127.0.0.1", () => console.log("IssuerLink synthetic wallet demo: " + origin));
+}
+module.exports = { app, keyFor, digest, demoMemberships };

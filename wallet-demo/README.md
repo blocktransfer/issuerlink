@@ -1,0 +1,16 @@
+# IssuerLink wallet portfolio demo
+
+A deliberately separate, local-only prototype; it does not change the React portal, deploy, or contact a Stellar endpoint. Use Node.js 20+ and a **dedicated test address** whose wallet supports [SEP-53 message signing](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0053.md). No hardware/browser wallet integrations are bundled or verified.
+
+```sh
+ISSUERLINK_WALLET_DEMO_MEMBER=YOUR_TEST_G_ADDRESS node wallet-demo/server.js
+node --test wallet-demo/server.test.js
+```
+
+Open the printed 127.0.0.1 URL. Request a message, sign the exact UTF-8 text in the wallet with its SEP-53 message sign feature (not the transaction-signing action), and copy the Base64 signature back. Never send a key or recovery phrase to the server. A signature proves control of the individual public key; explicit server configuration grants that key owner access to the one **synthetic** example issuer. No other wallet is granted issuer access simply by signing. The owner can track a test public address and update its nickname and purpose. This edits portal metadata only: tracked addresses never become members or signers. Existing synthetic rows have no chain address. An optional `ISSUERLINK_WALLET_DEMO_READER` can view but not write the first issuer's portfolio; an optional `ISSUERLINK_WALLET_DEMO_OTHER_MEMBER` owns a separate empty synthetic portfolio. Supply distinct test public addresses. The server derives the tenant from the session's current membership, not from the request, and rejects requests for another issuer's records. Portfolio edits are **in-memory only**, disappear on restart, and do not fetch or modify on-chain state.
+
+The challenge includes the exact audience and loopback origin, the public address, a random nonce, and expiry. Each verification consumes its challenge. Short-lived bearer sessions and pending challenges live only in process memory. Restarting invalidates them. No secrets, CIKs, private issuer data, account signers, or transaction logic are used. Opening only on loopback and requiring the fixed Origin are deliberate demo restrictions, not a production authentication design. Before deployment this would need a trusted HTTPS boundary, production membership lifecycle and issuer scoping, shared replay/session storage, abuse controls, security review, and real wallet interoperability testing.
+
+## Ledger and authorization boundary
+
+Proof of wallet-key control and issuer membership are separate from the injected, issuer-scoped portfolio metadata store. A future public ledger viewer can use a general Stellar indexer keyed by public network and address, without relying on a BlockTransfer-only ledger API. Never infer membership or portal privileges from indexer records or on-chain account signers. Real membership, nonpublic wallet annotations, and personal-data joins belong behind the private authorization boundary and must not appear in public indexer outputs. The demo does not call or implement an indexer.
