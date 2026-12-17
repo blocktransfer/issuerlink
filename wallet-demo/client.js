@@ -219,7 +219,7 @@ async function loadIssuances(reset = false) {
   if (!panel) return;
   const token = session, scope = issuer;
   if (reset) {
-    panel.hidden = true;
+    panel.hidden = byId("offerings-nav").hidden = true;
     byId("issuance-records").replaceChildren();
     byId("consideration-rows").replaceChildren();
     byId("issuance-quantity").value = "";
@@ -256,7 +256,7 @@ async function loadIssuances(reset = false) {
     }
     return item;
   }));
-  panel.hidden = false;
+  panel.hidden = byId("offerings-nav").hidden = false;
 }
 async function saveIssuance(path, body, button) {
   const token = session, scope = issuer;

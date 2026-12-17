@@ -247,3 +247,31 @@ test("consideration and issuance drafts remain scoped, exact, and human-reviewed
   ]);
   assert.equal((await send(owner, "POST", path + "/review", { confirmed: true })).status, 409);
 });
+
+
+test("Activity shell and exact local assets load without exposing issuer data", async t => {
+  const { origin } = await fixture(t);
+  const page = await fetch(origin + "/portal");
+  const html = await page.text();
+  assert.match(html, /id="portfolio"[^>]*hidden/);
+  assert.match(html, /id="activity"[^>]*hidden/);
+  assert.match(html, /href="#activity"/);
+  assert.doesNotMatch(html, /stellar\.expert|figma\.com\/api\/mcp/);
+  assert.match(page.headers.get("content-security-policy"), /img-src 'self'/);
+  const script = await fetch(origin + "/activity.js");
+  assert.match(script.headers.get("content-type"), /text\/javascript/);
+  assert.match(await script.text(), /Synthetic|demonstration/);
+  const assets = [
+    "imgImage2.png", "imgXDiamondFill.svg", "imgBarChartSteps.svg", "imgHddRack.svg",
+    "imgWallet.svg", "imgCalendarEvent.svg", "imgBuildings.svg", "imgVector.svg",
+    "imgEllipse1.svg", "imgGroup222.svg", "imgGroup223.svg", "imgBoxArrowBg45.svg", "imgBoxArrow45.svg"
+  ];
+  for (const asset of assets) {
+    const response = await fetch(origin + "/portal-assets/" + asset);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type"), /^image\//);
+    assert.ok((await response.arrayBuffer()).byteLength > 0);
+  }
+  assert.equal((await fetch(origin + "/portal-assets/unknown.svg")).status, 404);
+  assert.equal((await fetch(origin + "/portfolio")).status, 401);
+});
