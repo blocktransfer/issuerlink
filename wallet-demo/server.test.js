@@ -303,3 +303,16 @@ test("synthetic meetings are read-only and isolated to the authorized issuer", a
   memberships.set(member.address, [exampleGrant]);
   assert.equal((await get(token, "second")).status, 403);
 });
+
+test("Settings remains a hidden read-only view backed by the authenticated portfolio", async t => {
+  const { origin } = await fixture(t);
+  const html = await (await fetch(origin + "/portal")).text();
+  assert.match(html, /href="#settings"/);
+  assert.match(html, /id="settings"[^>]*hidden/);
+  assert.match(html, /id="settings-issuer"><\/dd>/);
+  assert.match(html, /id="settings-wallet-purposes"[^>]*><\/ul>/);
+  assert.doesNotMatch(html, /Demo Issuer \(synthetic\)|read-only portfolio access|fixture account/i);
+  assert.equal((await fetch(origin + "/portfolio")).status, 401);
+  assert.equal((await fetch(origin + "/settings")).status, 404);
+  assert.equal((await fetch(origin + "/settings", { method: "POST" })).status, 404);
+});

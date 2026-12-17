@@ -51,6 +51,7 @@ function headers() {
 }
 function showIssuerChooser() {
   resetMeetings();
+  renderSettings();
   byId("portfolio").hidden = true;
   if (byId("auth")) byId("auth").hidden = true;
   byId("investor-rows")?.replaceChildren();
@@ -66,7 +67,8 @@ async function openIssuer(id) {
   await loadIssuances(true);
   if (location.hash === "#meetings") await loadMeetings();
   byId("issuer-choice-panel").hidden = true;
-  byId(location.hash === "#meetings" ? "meetings-title" : "dashboard-title")?.focus();
+  const viewTitle = { "#activity": "activity-title", "#meetings": "meetings-title", "#settings": "settings-title" }[location.hash];
+  byId(viewTitle ?? "dashboard-title")?.focus();
   byId("status").textContent = "Synthetic portfolio loaded. Changes are temporary.";
 }
 byId("issuer-open").addEventListener("click", async () => {
@@ -95,6 +97,7 @@ async function loadPortfolio() {
   if (hasRoster) ({ investors } = await request("/investors", { headers: scopedHeaders }));
   if (token !== session || scope !== issuer) return false;
   portfolio = data;
+  renderSettings(portfolio);
   byId("issuer").textContent = portfolio.issuer;
   if (byId("investor-rows")) {
     byId("investors").hidden = byId("investor-nav").hidden = !hasRoster;
@@ -156,6 +159,7 @@ byId("wallet-save").addEventListener("click", async () => {
 
 function resetPortal() {
   resetMeetings();
+  renderSettings();
   session = challengeId = portfolio = issuer = undefined;
   issuers = [];
   byId("issuer-choice-panel").hidden = true;
@@ -344,4 +348,20 @@ if (byId("meetings")) {
     const count = meetingRows.filter(row => row.period === meetingPeriod).length;
     if ((meetingPage + 1) * meetingsPageSize < count) { meetingPage++; renderMeetings(); }
   });
+}
+
+
+function renderSettings(data) {
+  const name = byId("settings-issuer");
+  if (!name) return;
+  name.textContent = data?.issuer ?? "";
+  byId("settings-role").textContent = !data ? "" : data.canEdit ? "Portfolio editor" : "Read-only portfolio access";
+  const counts = new Map();
+  for (const { purpose } of data?.wallets ?? []) counts.set(purpose, (counts.get(purpose) ?? 0) + 1);
+  byId("settings-wallet-empty").hidden = !data || counts.size > 0;
+  byId("settings-wallet-purposes").replaceChildren(...[...counts].sort(([a], [b]) => a.localeCompare(b)).map(([purpose, count]) => {
+    const row = document.createElement("li");
+    row.textContent = purpose + ": " + count;
+    return row;
+  }));
 }
