@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IssuerLink wallet portfolio demo</title>
+<h1>IssuerLink wallet portfolio demo</h1>
+<p>Local demo only. The portfolio contains synthetic labels, not real wallets or balances.</p>
+<label for="address">Stellar public address</label>
+<input id="address" maxlength="56" autocomplete="off" spellcheck="false">
+<button id="request">Get sign-in message</button>
+<section id="proof" hidden>
+  <p>Use your wallet’s SEP-53 message signing action. Check the complete message in the wallet before signing. Never paste a secret key or recovery phrase here.</p>
+  <label for="message">Message to sign (copy exactly, including line breaks)</label>
+  <textarea id="message" cols="70" rows="8" readonly></textarea>
+  <label for="signature">Base64 signature</label>
+  <input id="signature" autocomplete="off" spellcheck="false" maxlength="88">
+  <button id="verify">Verify and view portfolio</button>
+</section>
+<p id="status" role="status"></p>
+<section id="portfolio" hidden>
+  <h2 id="issuer"></h2>
+  <ul id="wallets"></ul>
+</section>
+<script src="/client.js" defer></script>
+</html>
