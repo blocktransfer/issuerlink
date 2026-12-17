@@ -29,3 +29,7 @@ to the session's original grants, and rechecks current membership and permission
 The Investors card contains fictional rows scoped to that issuer. It is
 read-only and does not use real accounts, investor information or a remote
 service. Authentication remains manual SEP-53; no QR pairing is simulated.
+
+### Proposed issuance (synthetic only)
+
+The styled portal can record one to six demo consideration items and a proposed whole-share quantity. It keeps fiat and non-fiat values as exact decimal strings, with no currency conversion or claim about a real payment. Owner permissions allow saving an issuer-scoped draft and submitting it for review. Marking it reviewed requires a separate explicit confirmation from a session with review permission. All records and the timestamped timeline are in memory. Review is not settlement, authorization to issue securities, a ledger change, or a real approval workflow. This first slice does not identify security issuers, look up CIKs, record personal information, or issue shares.

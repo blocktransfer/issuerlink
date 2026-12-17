@@ -82,6 +82,20 @@
           </div>
           <p id="investor-empty" hidden>No demo accounts are available.</p>
         </section>
+        <section class="panel" id="issuance" aria-labelledby="issuance-title" hidden>
+          <p class="eyebrow">Synthetic demo</p>
+          <h2 id="issuance-title">Proposed issuance</h2>
+          <p>Record sample consideration and review a draft. This does not collect funds, verify payment, or issue shares.</p>
+          <fieldset id="issuance-fields" hidden>
+            <legend>Consideration received (demo only)</legend>
+            <div id="consideration-rows"></div>
+            <button id="consideration-add" class="secondary" type="button">Add other consideration</button>
+            <label for="issuance-quantity">Proposed whole shares</label>
+            <input id="issuance-quantity" inputmode="numeric" maxlength="16">
+            <button id="issuance-save" type="button">Save issuance draft</button>
+          </fieldset>
+          <ul id="issuance-records" aria-label="Issuance drafts and timeline"></ul>
+        </section>
         <section class="panel" aria-labelledby="wallet-title">
           <h2 id="wallet-title">Wallet portfolio</h2>
           <ul id="wallets"></ul>

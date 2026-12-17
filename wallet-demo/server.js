@@ -4,6 +4,7 @@ const { createServer } = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+const { demoIssuanceStore } = require("./issuance");
 const audience = "issuerlink-wallet-portfolio-demo";
 function keyFor(address) {
   if (typeof address !== "string" || !/^G[A-Z2-7]{55}$/.test(address)) throw Error("Invalid Stellar public key");
@@ -32,7 +33,7 @@ function demoMemberships(member, reader, otherMember, multi = false) {
     if (address === undefined && (!owner || issuer === "second")) continue;
     keyFor(address);
     if (map.has(address)) throw Error("Demo members must be distinct");
-    map.set(address, { issuer, permissions: new Set(owner ? ["portfolio:read", "portfolio:write", "investors:read"] : ["portfolio:read", "investors:read"]) });
+    map.set(address, { issuer, permissions: new Set(owner ? ["portfolio:read", "portfolio:write", "investors:read", "issuance:write", "issuance:review"] : ["portfolio:read", "investors:read"]) });
   }
   if (multi) map.set(member, [
     map.get(member),
@@ -61,7 +62,7 @@ function demoPortfolioStore() {
     }
   };
 }
-function app({ origin, member, reader, otherMember, multi = false, now = Date.now, memberships = demoMemberships(member, reader, otherMember, multi), portfolioStore = demoPortfolioStore() }) {
+function app({ origin, member, reader, otherMember, multi = false, now = Date.now, memberships = demoMemberships(member, reader, otherMember, multi), portfolioStore = demoPortfolioStore(), issuanceStore = demoIssuanceStore() }) {
   if (!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(origin)) throw Error("Loopback HTTP only");
   const titles = new Map([["example", "Example Issuer (synthetic)"], ["second", "Second Issuer (synthetic)"]]);
   const grantsFor = address => {
@@ -113,6 +114,20 @@ function app({ origin, member, reader, otherMember, multi = false, now = Date.no
       if (!current?.permissions.has("investors:read")) return send(403, { error: "No issuer investor access" });
       return send(200, { investors: investorFixtures.get(current.issuer) });
     }
+    const issuanceRoute = /^\/issuance-drafts(?:\/([a-f0-9]{64})\/(submit|review))?$/.exec(req.url);
+    const issuanceRead = req.method === "GET" && issuanceRoute && !issuanceRoute[1];
+    const issuanceWrite = req.method === "POST" && issuanceRoute;
+    const issuancePermission = issuanceRoute?.[2] === "review" ? "issuance:review" : "issuance:write";
+    if (issuanceRead || issuanceWrite) {
+      if (!session) return send(401, { error: "Sign in to view issuance drafts" });
+      if (!current) return send(403, { error: "No issuer issuance access" });
+      if (issuanceRead) return send(200, {
+        drafts: issuanceStore.list(current.issuer),
+        canWrite: current.permissions.has("issuance:write"),
+        canReview: current.permissions.has("issuance:review")
+      });
+      if (!current.permissions.has(issuancePermission)) return send(403, { error: "No issuer issuance permission" });
+    }
     const route = /^\/portfolio\/wallets(?:\/([a-z0-9-]{1,64}))?$/.exec(req.url);
     const read = req.method === "GET" && req.url === "/portfolio";
     const create = req.method === "POST" && route && !route[1];
@@ -122,7 +137,7 @@ function app({ origin, member, reader, otherMember, multi = false, now = Date.no
       if (!current) return send(403, { error: "No issuer portfolio access" });
       if (read) return send(200, { issuer: titles.get(current.issuer), canEdit: current.permissions.has("portfolio:write"), canReadInvestors: current.permissions.has("investors:read"), wallets: portfolioStore.list(current.issuer) });
       if (!current.permissions.has("portfolio:write")) return send(403, { error: "Portfolio access is read-only" });
-    } else if (req.method !== "POST" || !["/challenge", "/verify", "/logout"].includes(req.url)) {
+    } else if (!issuanceWrite && (req.method !== "POST" || !["/challenge", "/verify", "/logout"].includes(req.url))) {
       return send(404, { error: "Not found" });
     }
     if (req.headers.origin !== origin || req.headers["content-type"] !== "application/json") return send(403, { error: "Unexpected request origin or content type" });
@@ -136,6 +151,15 @@ function app({ origin, member, reader, otherMember, multi = false, now = Date.no
       }
       const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
       if (!body || Object.getPrototypeOf(body) !== Object.prototype) throw Error();
+      if (issuanceWrite) {
+        if (session.expires <= now() || sessions.get(auth[1]) !== session || !grantsFor(session.address).includes(current) ||
+            !current.permissions.has(issuancePermission)) return send(403, { error: "No issuer issuance permission" });
+        const time = new Date(now()).toISOString();
+        const [status, record] = issuanceRoute[1]
+          ? issuanceStore.move(current.issuer, issuanceRoute[1], issuanceRoute[2], body, time)
+          : issuanceStore.create(current.issuer, token(), body, time);
+        return send(status, record);
+      }
       if (create || edit) {
         // A membership can change while a request body is being read.
         if (session.expires <= now() || sessions.get(auth[1]) !== session || !grantsFor(session.address).includes(current) || !current.permissions.has("portfolio:write")) {
