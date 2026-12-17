@@ -5,7 +5,7 @@ async function request(path, options) {
   const response = await fetch(path, options);
   const data = await response.json();
   if (!response.ok) {
-    if (response.status === 401 && ["/portfolio", "/issuers", "/investors"].some(route => path.startsWith(route))) resetPortal();
+    if (response.status === 401 && ["/portfolio", "/issuers", "/investors", "/issuance-drafts"].some(route => path.startsWith(route))) resetPortal();
     throw Error(data.error);
   }
   return data;
@@ -62,6 +62,7 @@ function showIssuerChooser() {
 async function openIssuer(id) {
   issuer = id;
   if (!await loadPortfolio()) return;
+  await loadIssuances(true);
   byId("issuer-choice-panel").hidden = true;
   byId("dashboard-title")?.focus();
   byId("status").textContent = "Synthetic portfolio loaded. Changes are temporary.";
@@ -184,3 +185,97 @@ async function signOut() {
 }
 byId("sign-out")?.addEventListener("click", signOut);
 byId("issuer-sign-out").addEventListener("click", signOut);
+
+function addConsideration() {
+  const rows = byId("consideration-rows");
+  if (rows.children.length >= 6) return;
+  const row = document.createElement("fieldset");
+  const legend = document.createElement("legend");
+  legend.textContent = "Consideration item";
+  const type = document.createElement("select");
+  type.setAttribute("aria-label", "Consideration type");
+  for (const value of ["Fiat", "Security", "Other", "Custom"]) type.add(new Option(value, value));
+  const amount = document.createElement("input");
+  amount.setAttribute("aria-label", "Consideration amount");
+  amount.inputMode = "decimal";
+  amount.maxLength = 20;
+  const currency = document.createElement("select");
+  currency.setAttribute("aria-label", "Fiat currency");
+  for (const value of ["USD", "EUR", "GBP", "CAD"]) currency.add(new Option(value, value));
+  type.addEventListener("change", () => { currency.hidden = type.value !== "Fiat"; });
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "secondary";
+  remove.textContent = "Remove consideration";
+  remove.addEventListener("click", () => {
+    if (rows.children.length > 1) row.remove();
+  });
+  row.readValues = () => ({ type: type.value, amount: amount.value.trim(), currency: type.value === "Fiat" ? currency.value : "" });
+  row.append(legend, type, amount, currency, remove);
+  rows.append(row);
+}
+async function loadIssuances(reset = false) {
+  const panel = byId("issuance");
+  if (!panel) return;
+  const token = session, scope = issuer;
+  if (reset) {
+    panel.hidden = true;
+    byId("issuance-records").replaceChildren();
+    byId("consideration-rows").replaceChildren();
+    byId("issuance-quantity").value = "";
+    addConsideration();
+  }
+  const data = await request("/issuance-drafts", { headers: headers() });
+  if (token !== session || scope !== issuer) return;
+  const labels = { draft: "Draft", "awaiting-review": "Awaiting human review", reviewed: "Reviewed in demo" };
+  byId("issuance-fields").hidden = !data.canWrite;
+  byId("issuance-records").replaceChildren(...data.drafts.map(record => {
+    const item = document.createElement("li");
+    const summary = document.createElement("strong");
+    summary.textContent = record.quantity + " proposed shares · " + labels[record.status];
+    const values = document.createElement("p");
+    values.textContent = record.consideration.map(row => [row.type, row.amount, row.currency].filter(Boolean).join(" ")).join(" · ");
+    const timeline = document.createElement("ol");
+    for (const step of record.timeline) {
+      const line = document.createElement("li");
+      line.textContent = step.event + " · " + new Date(step.at).toLocaleString();
+      timeline.append(line);
+    }
+    item.append(summary, values, timeline);
+    const review = record.status === "awaiting-review" && data.canReview;
+    if ((record.status === "draft" && data.canWrite) || review) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = review ? "Confirm demo review" : "Submit for human review";
+      button.addEventListener("click", () => {
+        if (token !== session || scope !== issuer) return;
+        if (review && !window.confirm("Mark this synthetic draft reviewed? No shares or funds will move.")) return;
+        void saveIssuance("/issuance-drafts/" + record.id + "/" + (review ? "review" : "submit"), review ? { confirmed: true } : {}, button);
+      });
+      item.append(button);
+    }
+    return item;
+  }));
+  panel.hidden = false;
+}
+async function saveIssuance(path, body, button) {
+  const token = session, scope = issuer;
+  button.disabled = true;
+  try {
+    await request(path, {
+      method: "POST", headers: { ...headers(), "Content-Type": "application/json" }, body: JSON.stringify(body)
+    });
+    if (token !== session || scope !== issuer) return;
+    await loadIssuances(path === "/issuance-drafts");
+    if (token === session && scope === issuer) byId("status").textContent = "Demo record updated. No shares or funds moved.";
+  } catch (error) {
+    if (token === session && scope === issuer) byId("status").textContent = error.message;
+  } finally { button.disabled = false; }
+}
+byId("consideration-add")?.addEventListener("click", addConsideration);
+byId("issuance-save")?.addEventListener("click", () => {
+  void saveIssuance("/issuance-drafts", {
+    quantity: byId("issuance-quantity").value.trim(),
+    consideration: [...byId("consideration-rows").children].map(row => row.readValues())
+  }, byId("issuance-save"));
+});

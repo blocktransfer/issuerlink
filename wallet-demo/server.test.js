@@ -202,3 +202,48 @@ test("multi-issuer roster requires an allowed scope and does not cross issuer ro
   memberships.get(member.address).pop();
   assert.equal((await get("/portfolio", token, "second")).status, 403);
 });
+
+test("consideration and issuance drafts remain scoped, exact, and human-reviewed", async t => {
+  const { member, other, reader, origin, post, challenge } = await fixture(t);
+  async function login(wallet) {
+    const ch = await challenge(wallet);
+    return (await (await post("/verify", { id: ch.id, signature: wallet.sign(ch.message) })).json()).session;
+  }
+  const [owner, stranger, viewer] = await Promise.all([member, other, reader].map(login));
+  const send = (token, method = "GET", path = "", body, issuer = "example") => fetch(origin + "/issuance-drafts" + path, {
+    method, headers: { Authorization: "Bearer " + token, "X-IssuerLink-Issuer": issuer, Origin: origin, "Content-Type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) })
+  });
+  const input = { quantity: "9007199254740993", consideration: [
+    { type: "Fiat", currency: "USD", amount: "999999999999.99" },
+    { type: "Other", currency: "", amount: "1.125" }
+  ] };
+  assert.equal((await fetch(origin + "/issuance-drafts")).status, 401);
+  assert.equal((await send(stranger)).status, 403);
+  assert.equal((await send(viewer, "POST", "", input)).status, 403);
+  for (const bad of [{ ...input, quantity: "1.5" }, { ...input, issuer: "second" },
+    { ...input, consideration: [{ type: "Fiat", currency: "USD", amount: "1e3" }] }]) {
+    assert.equal((await send(owner, "POST", "", bad)).status, 400);
+  }
+  const created = await send(owner, "POST", "", input);
+  assert.equal(created.status, 201);
+  const draft = await created.json();
+  assert.equal(draft.status, "draft");
+  assert.equal(draft.quantity, input.quantity);
+  assert.equal(draft.consideration[0].amount, input.consideration[0].amount);
+  assert.deepEqual((await (await send(stranger, "GET", "", undefined, "second")).json()).drafts, []);
+  const path = "/" + draft.id;
+  assert.equal((await send(stranger, "POST", path + "/submit", {}, "second")).status, 404);
+  assert.equal((await send(owner, "POST", path + "/review", { confirmed: true })).status, 409);
+  assert.equal((await send(owner, "POST", path + "/submit", {})).status, 200);
+  assert.equal((await send(viewer, "POST", path + "/review", { confirmed: true })).status, 403);
+  assert.equal((await send(owner, "POST", path + "/review", { confirmed: false })).status, 400);
+  const reviewed = await send(owner, "POST", path + "/review", { confirmed: true });
+  assert.equal(reviewed.status, 200);
+  const result = await reviewed.json();
+  assert.equal(result.status, "reviewed");
+  assert.deepEqual(result.timeline.map(step => step.event), [
+    "Consideration recorded in demo", "Issuance draft created", "Submitted for human review", "Marked reviewed in demo"
+  ]);
+  assert.equal((await send(owner, "POST", path + "/review", { confirmed: true })).status, 409);
+});
