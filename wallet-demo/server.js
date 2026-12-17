@@ -59,19 +59,27 @@ function app({ origin, member, reader, otherMember, now = Date.now, memberships 
   const token = () => randomBytes(32).toString("hex");
   const html = fs.readFileSync(path.join(__dirname, "index.html"));
   const script = fs.readFileSync(path.join(__dirname, "client.js"));
+  const assets = new Map([
+    ["/", [html, "text/html; charset=utf-8"]],
+    ["/client.js", [script, "text/javascript; charset=utf-8"]],
+    ["/portal", [fs.readFileSync(path.join(__dirname, "portal.html")), "text/html; charset=utf-8"]],
+    ["/portal.css", [fs.readFileSync(path.join(__dirname, "portal.css")), "text/css; charset=utf-8"]],
+    ["/portal-logo.png", [fs.readFileSync(path.join(__dirname, "../public/favicon-32x32.png")), "image/png"]]
+  ]);
   return createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
-    res.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    res.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
     const send = (status, response) => {
       res.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
       res.end(JSON.stringify(response));
     };
     if (req.headers.host !== new URL(origin).host) return send(403, { error: "Unexpected host" });
-    if (req.method === "GET" && ["/", "/client.js"].includes(req.url)) {
-      res.writeHead(200, { "Content-Type": req.url === "/" ? "text/html; charset=utf-8" : "text/javascript; charset=utf-8" });
-      return res.end(req.url === "/" ? html : script);
+    if (req.method === "GET" && assets.has(req.url)) {
+      const [asset, type] = assets.get(req.url);
+      res.writeHead(200, { "Content-Type": type });
+      return res.end(asset);
     }
     const time = now();
     for (const map of [challenges, sessions]) for (const [id, row] of map) if (row.expires <= time) map.delete(id);
@@ -87,7 +95,7 @@ function app({ origin, member, reader, otherMember, now = Date.now, memberships 
       if (!current?.permissions.has("portfolio:read")) return send(401, { error: "Sign in to view the portfolio" });
       if (read) return send(200, { issuer: titles.get(current.issuer), canEdit: current.permissions.has("portfolio:write"), wallets: portfolioStore.list(current.issuer) });
       if (!current.permissions.has("portfolio:write")) return send(403, { error: "Portfolio access is read-only" });
-    } else if (req.method !== "POST" || !["/challenge", "/verify"].includes(req.url)) {
+    } else if (req.method !== "POST" || !["/challenge", "/verify", "/logout"].includes(req.url)) {
       return send(404, { error: "Not found" });
     }
     if (req.headers.origin !== origin || req.headers["content-type"] !== "application/json") return send(403, { error: "Unexpected request origin or content type" });
@@ -123,6 +131,11 @@ function app({ origin, member, reader, otherMember, now = Date.now, memberships 
         const row = portfolioStore.update(current.issuer, route[1], record);
         if (!row) return send(404, { error: "Wallet not found" });
         return send(200, row);
+      }
+      if (req.url === "/logout") {
+        if (Object.keys(body).length) throw Error();
+        if (session) sessions.delete(auth[1]);
+        return send(200, { signedOut: true });
       }
       if (req.url === "/challenge") {
         if (Object.keys(body).length !== 1) throw Error();
