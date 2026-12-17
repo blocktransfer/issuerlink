@@ -18,3 +18,14 @@ Proof of wallet-key control and issuer membership are separate from the injected
 ## Figma-inspired workspace
 
 Open `/portal` on the printed loopback URL for the styled authentication and dashboard. The original `/` demo remains available. The workspace uses the same server-verified challenge and membership, shows the issuer and role returned by the server, and displays a clearly labeled fictional holder panel. It does not use a ledger adapter. Each configured test address is authorized for one synthetic issuer today, so no chooser is needed; production multi-issuer authorization and selection are not implemented. QR wallet pairing also remains unimplemented; use the manual SEP-53 message flow. The production React app and deployment routes are unchanged.
+
+### Choosing an issuer and previewing its investor roster
+
+Set `ISSUERLINK_WALLET_DEMO_MULTI_MEMBER=1` to give the configured demo editor
+a second, read-only synthetic issuer. The signed-in portal at `/portal` shows
+a chooser only for members with multiple issuers and offers a switch after
+selection. The server validates the issuer on each scoped request, restricts it
+to the session's original grants, and rechecks current membership and permission.
+The Investors card contains fictional rows scoped to that issuer. It is
+read-only and does not use real accounts, investor information or a remote
+service. Authentication remains manual SEP-53; no QR pairing is simulated.

@@ -30,18 +30,30 @@
         </section>
       </div>
     </section>
+    <section id="issuer-choice-panel" class="auth" aria-labelledby="issuer-choice-title" hidden>
+      <div class="auth-card">
+        <p class="eyebrow">Issuer workspace</p>
+        <h1 id="issuer-choice-title">Select an issuer</h1>
+        <p>Choose one of your authorized demo issuers.</p>
+        <label for="issuer-choice">Issuer</label>
+        <select id="issuer-choice"></select>
+        <button id="issuer-open" type="button">Open issuer</button>
+        <button id="issuer-sign-out" class="secondary" type="button">Sign out</button>
+      </div>
+    </section>
     <section id="portfolio" class="workspace" hidden aria-labelledby="dashboard-title">
       <aside class="sidebar">
         <div class="brand"><img src="/portal-logo.png" alt="" width="28" height="28"> IssuerLink</div>
         <nav aria-label="Issuer workspace">
           <a href="#dashboard-title" aria-current="page">Dashboard</a>
           <a href="#wallet-title">Wallet portfolio</a>
+          <a id="investor-nav" href="#investors-title" hidden>Investors</a>
         </nav>
         <p class="nav-label">Not included in this demo</p>
-        <ul class="unavailable"><li>Investors</li><li>Activity</li><li>Offerings</li><li>Meetings</li><li>Settings</li><li>Filings</li><li>Insider Trading</li></ul>
+        <ul class="unavailable"><li>Activity</li><li>Offerings</li><li>Meetings</li><li>Settings</li><li>Filings</li><li>Insider Trading</li></ul>
       </aside>
       <div class="dashboard">
-        <header><div><p class="eyebrow">Issuer workspace</p><h1 id="dashboard-title" tabindex="-1">Dashboard</h1></div><button id="sign-out" class="secondary" type="button">Sign out</button></header>
+        <header><div><p class="eyebrow">Issuer workspace</p><h1 id="dashboard-title" tabindex="-1">Dashboard</h1></div><div class="workspace-actions"><button id="issuer-switch" class="secondary" type="button" hidden>Switch issuer</button><button id="sign-out" class="secondary" type="button">Sign out</button></div></header>
         <div class="dashboard-grid">
           <section class="summary" aria-labelledby="issuer">
             <p class="eyebrow">Authorized demo issuer</p>
@@ -57,6 +69,19 @@
             <dl class="holder-list"><div><dt>Sample holder A</dt><dd>40%</dd></div><div><dt>Sample holder B</dt><dd>25%</dd></div><div><dt>Sample holder C</dt><dd>15%</dd></div></dl>
           </section>
         </div>
+        <section id="investors" class="panel" aria-labelledby="investors-title" hidden>
+          <p class="eyebrow">Synthetic roster</p>
+          <h2 id="investors-title">Investors</h2>
+          <p>This is a read-only demo. No personal information or actual ownership is shown.</p>
+          <div class="table-wrap">
+            <table>
+              <caption>Sample accounts for the selected issuer</caption>
+              <thead><tr><th scope="col">Account</th><th scope="col">Demo ID</th><th scope="col">Type</th></tr></thead>
+              <tbody id="investor-rows"></tbody>
+            </table>
+          </div>
+          <p id="investor-empty" hidden>No demo accounts are available.</p>
+        </section>
         <section class="panel" aria-labelledby="wallet-title">
           <h2 id="wallet-title">Wallet portfolio</h2>
           <ul id="wallets"></ul>

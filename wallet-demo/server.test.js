@@ -157,3 +157,48 @@ test("portal assets expose no issuer data before sign-in and logout revokes the 
   assert.equal((await logout(origin)).status, 200);
   assert.equal((await fetch(origin + "/portfolio", { headers })).status, 401);
 });
+
+test("multi-issuer roster requires an allowed scope and does not cross issuer roles", async t => {
+  const { member, reader, memberships, origin, post, challenge } = await fixture(t);
+  memberships.set(member.address, [
+    memberships.get(member.address),
+    { issuer: "second", permissions: new Set(["portfolio:read", "investors:read"]) }
+  ]);
+  async function login(wallet) {
+    const ch = await challenge(wallet);
+    const response = await post("/verify", { id: ch.id, signature: wallet.sign(ch.message) });
+    assert.equal(response.status, 200);
+    return (await response.json()).session;
+  }
+  const token = await login(member), single = await login(reader);
+  const get = (route, bearer, issuer) => fetch(origin + route, {
+    headers: { Authorization: "Bearer " + bearer, ...(issuer ? { "X-IssuerLink-Issuer": issuer } : {}) }
+  });
+  assert.equal((await fetch(origin + "/investors")).status, 401);
+  assert.equal((await get("/investors", token)).status, 403);
+  assert.equal((await get("/investors", token, "fake")).status, 403);
+  assert.equal((await get("/investors", single, "second")).status, 403);
+  const result = await (await get("/issuers", token)).json();
+  assert.deepEqual(result.issuers.map(row => row.id), ["example", "second"]);
+  const example = await (await get("/investors", token, "example")).json();
+  const second = await (await get("/investors", token, "second")).json();
+  assert.deepEqual(example.investors.map(row => row.id), ["EX-001", "EX-002"]);
+  assert.deepEqual(second.investors.map(row => row.id), ["SE-001"]);
+  assert.equal((await (await get("/portfolio", token, "example")).json()).canEdit, true);
+  assert.equal((await (await get("/portfolio", token, "second")).json()).canEdit, false);
+  const denied = await fetch(origin + "/portfolio/wallets", {
+    method: "POST", headers: {
+      Origin: origin, "Content-Type": "application/json", Authorization: "Bearer " + token,
+      "X-IssuerLink-Issuer": "second"
+    },
+    body: JSON.stringify({ address: member.address, label: "Wrong issuer", purpose: "Treasury" })
+  });
+  assert.equal(denied.status, 403);
+  memberships.get(member.address)[1].permissions.delete("investors:read");
+  assert.equal((await get("/investors", token, "second")).status, 403);
+  assert.equal((await get("/portfolio", token, "second")).status, 200);
+  memberships.set(reader.address, [memberships.get(reader.address), memberships.get(member.address)[1]]);
+  assert.equal((await get("/portfolio", single, "second")).status, 403);
+  memberships.get(member.address).pop();
+  assert.equal((await get("/portfolio", token, "second")).status, 403);
+});

@@ -34,3 +34,10 @@ button:disabled { opacity: .65; cursor: default; }
 .status:not(:empty) { margin: 0; padding: .65rem 1rem; background: #e9ddff; color: #352653; position: fixed; inset: auto 1rem 1rem; border-radius: .5rem; width: fit-content; max-width: calc(100% - 2rem); }
 main { padding-bottom: 3.5rem; }
 @media (max-width: 680px) { .workspace, .dashboard-grid { grid-template-columns: 1fr; } .unavailable { display: flex; flex-wrap: wrap; gap: .2rem .8rem; } }
+
+.workspace-actions { display: flex; flex-wrap: wrap; gap: .55rem; justify-content: flex-end; }
+.issuer-choice-panel select, #issuer-choice { color: #21182c; background: #fff; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; text-align: left; }
+caption { text-align: left; padding: .4rem 0; color: #5a5169; }
+th, td { padding: .65rem .4rem; border-bottom: 1px solid #e7e0ef; }

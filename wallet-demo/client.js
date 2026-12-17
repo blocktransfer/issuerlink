@@ -1,11 +1,11 @@
 "use strict";
 const byId = (id) => document.getElementById(id);
-let challengeId, session, portfolio;
+let challengeId, session, portfolio, issuer, issuers = [];
 async function request(path, options) {
   const response = await fetch(path, options);
   const data = await response.json();
   if (!response.ok) {
-    if (response.status === 401 && path.startsWith("/portfolio")) resetPortal();
+    if (response.status === 401 && ["/portfolio", "/issuers", "/investors"].some(route => path.startsWith(route))) resetPortal();
     throw Error(data.error);
   }
   return data;
@@ -21,7 +21,9 @@ async function click(progress, action) {
   finally { byId("request").disabled = byId("verify").disabled = false; }
 }
 byId("request").addEventListener("click", () => click("Requesting a challenge…", async () => {
-  session = undefined;
+  session = issuer = undefined;
+  issuers = [];
+  byId("issuer-choice-panel").hidden = true;
   byId("portfolio").hidden = byId("proof").hidden = true;
   const result = await post("/challenge", { address: byId("address").value.trim() });
   challengeId = result.id;
@@ -36,13 +38,44 @@ byId("verify").addEventListener("click", () => click("Verifying the signature…
   byId("signature").value = "";
   byId("proof").hidden = true;
   ({ session } = await post("/verify", { id: challengeId, signature }));
-  await loadPortfolio();
-  byId("dashboard-title")?.focus();
-  byId("status").textContent = "Synthetic portfolio loaded. Changes are temporary.";
+  ({ issuers } = await request("/issuers", { headers: headers() }));
+  if (issuers.length > 1) {
+    showIssuerChooser();
+    byId("status").textContent = "";
+  } else {
+    await openIssuer(issuers[0].id);
+  }
 }));
 function headers() {
-  return { Authorization: "Bearer " + session };
+  return { Authorization: "Bearer " + session, ...(issuer ? { "X-IssuerLink-Issuer": issuer } : {}) };
 }
+function showIssuerChooser() {
+  byId("portfolio").hidden = true;
+  if (byId("auth")) byId("auth").hidden = true;
+  byId("investor-rows")?.replaceChildren();
+  const choice = byId("issuer-choice");
+  choice.replaceChildren(...issuers.map(({ id, name }) => new Option(name, id)));
+  if (issuer) choice.value = issuer;
+  byId("issuer-choice-panel").hidden = false;
+  choice.focus();
+}
+async function openIssuer(id) {
+  issuer = id;
+  if (!await loadPortfolio()) return;
+  byId("issuer-choice-panel").hidden = true;
+  byId("dashboard-title")?.focus();
+  byId("status").textContent = "Synthetic portfolio loaded. Changes are temporary.";
+}
+byId("issuer-open").addEventListener("click", async () => {
+  const button = byId("issuer-open");
+  button.disabled = true;
+  try { await openIssuer(byId("issuer-choice").value); }
+  catch (error) { byId("status").textContent = error.message; }
+  finally { button.disabled = false; }
+});
+byId("issuer-switch")?.addEventListener("click", () => {
+  if (!byId("wallet-save").disabled) showIssuerChooser();
+});
 function updateFields() {
   const selected = portfolio.wallets.find(wallet => wallet.id === byId("wallet-choice").value);
   byId("wallet-address-label").hidden = byId("wallet-address").hidden = !!selected;
@@ -51,8 +84,29 @@ function updateFields() {
   byId("wallet-purpose").value = selected?.purpose || "Treasury";
 }
 async function loadPortfolio() {
-  portfolio = await request("/portfolio", { headers: headers() });
+  const token = session, scope = issuer;
+  const scopedHeaders = headers();
+  const data = await request("/portfolio", { headers: scopedHeaders });
+  let investors = [];
+  const hasRoster = Boolean(byId("investor-rows")) && data.canReadInvestors;
+  if (hasRoster) ({ investors } = await request("/investors", { headers: scopedHeaders }));
+  if (token !== session || scope !== issuer) return false;
+  portfolio = data;
   byId("issuer").textContent = portfolio.issuer;
+  if (byId("investor-rows")) {
+    byId("investors").hidden = byId("investor-nav").hidden = !hasRoster;
+    byId("investor-empty").hidden = investors.length !== 0;
+    byId("investor-rows").replaceChildren(...investors.map(({ name, id, type }) => {
+      const row = document.createElement("tr");
+      for (const value of [name, id, type]) {
+        const cell = document.createElement("td");
+        cell.textContent = value;
+        row.append(cell);
+      }
+      return row;
+    }));
+    byId("issuer-switch").hidden = issuers.length < 2;
+  }
   if (byId("auth")) {
     byId("auth").hidden = true;
     byId("role").textContent = portfolio.canEdit ? "Portfolio editor" : "Read-only portfolio access";
@@ -72,6 +126,7 @@ async function loadPortfolio() {
   byId("portfolio").hidden = false;
   byId("management").hidden = !portfolio.canEdit;
   updateFields();
+  return true;
 }
 byId("wallet-choice").addEventListener("change", updateFields);
 byId("wallet-save").addEventListener("click", async () => {
@@ -97,7 +152,11 @@ byId("wallet-save").addEventListener("click", async () => {
 
 
 function resetPortal() {
-  session = challengeId = portfolio = undefined;
+  session = challengeId = portfolio = issuer = undefined;
+  issuers = [];
+  byId("issuer-choice-panel").hidden = true;
+  byId("issuer-choice").replaceChildren();
+  byId("investor-rows")?.replaceChildren();
   byId("portfolio").hidden = byId("proof").hidden = true;
   byId("management").hidden = true;
   byId("wallets").replaceChildren();
@@ -110,7 +169,7 @@ function resetPortal() {
     byId("address").focus();
   }
 }
-byId("sign-out")?.addEventListener("click", async () => {
+async function signOut() {
   if (byId("wallet-save").disabled) return;
   const authorization = headers();
   resetPortal();
@@ -122,4 +181,6 @@ byId("sign-out")?.addEventListener("click", async () => {
   } catch {
     byId("status").textContent = "Signed out of this browser view. The server session expires automatically.";
   }
-});
+}
+byId("sign-out")?.addEventListener("click", signOut);
+byId("issuer-sign-out").addEventListener("click", signOut);
