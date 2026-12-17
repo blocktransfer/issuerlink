@@ -4,7 +4,7 @@ const { once } = require("node:events");
 const { generateKeyPairSync, sign, verify } = require("node:crypto");
 const { createServer } = require("node:net");
 const test = require("node:test");
-const { app, digest, keyFor } = require("./server");
+const { app, demoMemberships, digest, keyFor } = require("./server");
 const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 function signer() {
   const { publicKey, privateKey } = generateKeyPairSync("ed25519");
@@ -22,14 +22,15 @@ function signer() {
   };
 }
 async function fixture(t) {
-  const member = signer(), guest = signer();
+  const member = signer(), guest = signer(), reader = signer(), other = signer();
+  const memberships = demoMemberships(member.address, reader.address, other.address);
   const seed = createServer().listen(0, "127.0.0.1");
   await once(seed, "listening");
   const port = seed.address().port;
   await new Promise(resolve => seed.close(resolve));
   const origin = "http://127.0.0.1:" + port;
   let now = Date.now();
-  const server = app({ origin, member: member.address, now: () => now }).listen(port, "127.0.0.1");
+  const server = app({ origin, memberships, now: () => now }).listen(port, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise(resolve => server.close(resolve)));
   const post = (route, body, caller = origin) => fetch(origin + route, {
@@ -40,7 +41,7 @@ async function fixture(t) {
     assert.equal(response.status, 200);
     return response.json();
   };
-  return { member, guest, origin, post, challenge, advance: amount => { now += amount; } };
+  return { member, guest, reader, other, memberships, origin, post, challenge, advance: amount => { now += amount; } };
 }
 test("official SEP-53 ASCII and Unicode verification vectors", () => {
   const key = keyFor("GBXFXNDLV4LSWA4VB7YIL5GBD7BVNR22SGBTDKMO2SBZZHDXSKZYCP7L");
@@ -86,4 +87,47 @@ test("wrong signer or audience, expired and cross-origin proofs, invalid StrKey 
   advance(120001);
   assert.equal((await post("/verify", { id: expired.id, signature: member.sign(expired.message) })).status, 401);
   assert.equal((await fetch(origin + "/portfolio")).status, 401);
+});
+
+test("owner adds and edits metadata; readers, other issuers, revoked and moved memberships cannot write", async t => {
+  const { member, guest, reader, other, memberships, origin, post, challenge } = await fixture(t);
+  const login = async wallet => {
+    const ch = await challenge(wallet);
+    const r = await post("/verify", { id: ch.id, signature: wallet.sign(ch.message) });
+    assert.equal(r.status, 200);
+    return (await r.json()).session;
+  };
+  const owner = await login(member), readerToken = await login(reader), otherToken = await login(other);
+  const change = (token, data, id) => fetch(origin + "/portfolio/wallets" + (id ? "/" + id : ""), {
+    method: id ? "PATCH" : "POST",
+    headers: { "Content-Type": "application/json", Origin: origin, ...(token ? { Authorization: "Bearer " + token } : {}) },
+    body: JSON.stringify(data)
+  });
+  const read = token => fetch(origin + "/portfolio", { headers: { Authorization: "Bearer " + token } });
+  const input = { address: guest.address, label: "Demo reserve", purpose: "Operating reserve" };
+  assert.equal((await change(undefined, input)).status, 401);
+  assert.equal((await change(readerToken, input)).status, 403);
+  const created = await change(owner, input);
+  assert.equal(created.status, 201);
+  const row = await created.json();
+  assert.equal((await change(owner, input)).status, 409);
+  assert.equal((await change(owner, { ...input, issuer: "second" })).status, 400);
+  assert.equal((await change(owner, { ...input, purpose: "unknown" })).status, 400);
+  assert.equal((await change(owner, { ...input, address: "not-a-Stellar-key" })).status, 400);
+  const replacement = { label: "Demo treasury II", purpose: "Treasury" };
+  assert.equal((await change(otherToken, replacement, row.id)).status, 404);
+  assert.equal((await change(readerToken, replacement, row.id)).status, 403);
+  assert.equal((await change(owner, { ...replacement, address: other.address }, row.id)).status, 400);
+  assert.equal((await change(owner, replacement, row.id)).status, 200);
+  const readerView = await (await read(readerToken)).json();
+  assert.equal(readerView.canEdit, false);
+  assert.deepEqual(readerView.wallets.find(x => x.id === row.id), { id: row.id, ...replacement, address: guest.address });
+  assert.deepEqual((await (await read(otherToken)).json()).wallets, []);
+  const denied = await challenge(guest);
+  assert.equal((await post("/verify", { id: denied.id, signature: guest.sign(denied.message) })).status, 403);
+  memberships.set(member.address, { issuer: "second", permissions: new Set(["portfolio:read", "portfolio:write"]) });
+  assert.equal((await change(owner, replacement, row.id)).status, 401);
+  memberships.delete(member.address);
+  assert.equal((await change(owner, replacement, row.id)).status, 401);
+  assert.equal((await read(owner)).status, 401);
 });

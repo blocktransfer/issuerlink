@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IssuerLink wallet portfolio demo</title>
 <h1>IssuerLink wallet portfolio demo</h1>
-<p>Local demo only. The portfolio contains synthetic labels, not real wallets or balances.</p>
+<p>Local demo only. The portfolio starts with synthetic entries and stores changes only until the server restarts. Use test addresses only; no balances or account changes are available.</p>
 <label for="address">Stellar public address</label>
 <input id="address" maxlength="56" autocomplete="off" spellcheck="false">
 <button id="request">Get sign-in message</button>
@@ -20,6 +20,20 @@
 <section id="portfolio" hidden>
   <h2 id="issuer"></h2>
   <ul id="wallets"></ul>
+  <section id="management" hidden>
+    <h3>Track a test wallet or edit its metadata</h3>
+    <label for="wallet-choice">Wallet to edit</label>
+    <select id="wallet-choice"></select>
+    <label id="wallet-address-label" for="wallet-address">Public address for new wallet</label>
+    <input id="wallet-address" maxlength="56" autocomplete="off" spellcheck="false">
+    <label for="wallet-label">Nickname</label>
+    <input id="wallet-label" maxlength="60">
+    <label for="wallet-purpose">Purpose</label>
+    <select id="wallet-purpose">
+      <option>Treasury</option><option>Employee grants</option><option>Restricted holdings</option><option>Operating reserve</option>
+    </select>
+    <button id="wallet-save">Save wallet metadata</button>
+  </section>
 </section>
 <script src="/client.js" defer></script>
 </html>
