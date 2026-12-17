@@ -114,3 +114,12 @@ th, td { padding: .65rem .4rem; border-bottom: 1px solid #e7e0ef; }
 .meeting-card .activity-pager { padding-inline: 3rem; }
 .meeting-card .activity-pager > span { white-space: nowrap; }
 .meeting-card button:focus-visible, .meeting-context button:focus-visible { outline-offset: 2px; }
+
+.settings-facts { margin: 1rem 0 2rem; }
+.settings-facts div { display: grid; grid-template-columns: minmax(8rem, 1fr) 2fr; gap: .65rem; padding: .65rem 0; border-bottom: 1px solid var(--workspace-background); }
+.settings-facts dt { font-weight: 700; }
+.settings-facts dd { margin: 0; }
+.settings-purposes { margin-top: .35rem; padding-inline-start: 1.25rem; line-height: 1.65; }
+.settings-context p { margin: 1rem auto; max-width: 27ch; }
+.settings-context a { color: #fff; font-weight: 650; display: inline-block; padding: .5rem; }
+@media (max-width: 540px) { .settings-facts div { grid-template-columns: 1fr; gap: .15rem; } }

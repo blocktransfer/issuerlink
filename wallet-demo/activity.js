@@ -4,29 +4,31 @@
   const workspace = document.querySelector("#portfolio");
   if (!workspace) return;
   const activity = document.querySelector("#activity");
-  const meetings = document.querySelector("#meetings");
+  const screens = new Map([
+    ["#activity", activity],
+    ["#meetings", document.querySelector("#meetings")],
+    ["#settings", document.querySelector("#settings")],
+  ]);
   const overview = document.querySelector("#workspace-overview");
   const nav = workspace.querySelector("nav");
 
   function showView(focus = false) {
     const hash = location.hash;
     const selected = [...nav.querySelectorAll("a")].find(link => !link.hidden && link.hash === hash);
-    const onActivity = selected?.hash === "#activity";
-    activity.hidden = !onActivity;
-    const onMeetings = selected?.hash === "#meetings";
-    meetings.hidden = !onMeetings;
-    document.getElementById("dashboard-title").hidden = onMeetings;
-    overview.hidden = onActivity || onMeetings;
+    const screen = screens.get(selected?.hash);
+    for (const section of screens.values()) section.hidden = section !== screen;
+    document.getElementById("dashboard-title").hidden = screen === screens.get("#meetings") || screen === screens.get("#settings");
+    overview.hidden = Boolean(screen);
     for (const link of nav.querySelectorAll("a")) {
       if (link === (selected ?? nav.querySelector("a"))) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }
     if (focus && !workspace.hidden) {
-      const target = onActivity ? activity.querySelector("h2") : onMeetings ? meetings.querySelector("h2") : document.getElementById(selected?.hash.slice(1) || "dashboard-title");
+      const target = screen?.querySelector("h2") ?? document.getElementById(selected?.hash.slice(1) || "dashboard-title");
       if (target) {
         target.setAttribute("tabindex", "-1");
         target.focus({ preventScroll: true });
-        if (onActivity || onMeetings) window.scrollTo(0, 0);
+        if (screen) window.scrollTo(0, 0);
         else target.scrollIntoView({ block: "start" });
       }
     }

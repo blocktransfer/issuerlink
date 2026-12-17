@@ -51,7 +51,7 @@
           <a href="#activity"><img alt="" src="/portal-assets/imgHddRack.svg">Activity</a>
           <a id="offerings-nav" href="#issuance-title" hidden><img alt="" src="/portal-assets/imgWallet.svg">Offerings</a>
           <a href="#meetings"><img alt="" src="/portal-assets/imgCalendarEvent.svg">Meetings</a>
-          <span><img alt="" src="/portal-assets/imgBuildings.svg">Settings <small>Unavailable</small></span>
+          <a href="#settings"><img alt="" src="/portal-assets/imgBuildings.svg">Settings</a>
           <a href="#wallet-title">Wallet portfolio</a>
         </nav>
         <footer>IssuerLink · Local demo</footer>
@@ -144,6 +144,26 @@
                 <button id="meeting-archive" class="activity-chip" type="button" aria-pressed="false">Archive</button>
               </div>
               <p>Browse dates and past entries. Registration, voting, and streams are not connected.</p>
+            </aside>
+          </div>
+        </section>
+        <section id="settings" aria-labelledby="settings-title" hidden>
+          <div class="activity-pair">
+            <article class="activity-card settings-card">
+              <h2 id="settings-title" tabindex="-1">Settings</h2>
+              <p class="activity-disclaimer">Read-only details for the selected synthetic issuer.</p>
+              <dl class="settings-facts">
+                <div><dt>Issuer</dt><dd id="settings-issuer"></dd></div>
+                <div><dt>Portfolio access</dt><dd id="settings-role"></dd></div>
+              </dl>
+              <h3>Tracked wallet purposes</h3>
+              <p id="settings-wallet-empty" hidden>No wallets are tracked for this demo issuer.</p>
+              <ul id="settings-wallet-purposes" class="settings-purposes"></ul>
+            </article>
+            <aside class="activity-insights settings-context" aria-labelledby="settings-context-title">
+              <h3 id="settings-context-title">Workspace access</h3>
+              <p>These details describe your current demo access. This screen does not change permissions, wallet custody, or signing keys.</p>
+              <a href="#wallet-title">View wallet portfolio</a>
             </aside>
           </div>
         </section>
