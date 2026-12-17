@@ -123,3 +123,7 @@ th, td { padding: .65rem .4rem; border-bottom: 1px solid #e7e0ef; }
 .settings-context p { margin: 1rem auto; max-width: 27ch; }
 .settings-context a { color: #fff; font-weight: 650; display: inline-block; padding: .5rem; }
 @media (max-width: 540px) { .settings-facts div { grid-template-columns: 1fr; gap: .15rem; } }
+
+.filing-card .activity-log { margin: .25rem 0; }
+.filing-card .activity-log li { border-bottom: 1px solid var(--workspace-background); }
+.filing-context p { margin: 1rem auto; max-width: 26ch; }

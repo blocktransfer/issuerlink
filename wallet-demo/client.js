@@ -5,7 +5,7 @@ async function request(path, options) {
   const response = await fetch(path, options);
   const data = await response.json();
   if (!response.ok) {
-    if (response.status === 401 && ["/portfolio", "/issuers", "/investors", "/issuance-drafts", "/meetings"].some(route => path.startsWith(route))) resetPortal();
+    if (response.status === 401 && ["/portfolio", "/issuers", "/investors", "/issuance-drafts", "/meetings", "/filings"].some(route => path.startsWith(route))) resetPortal();
     throw Error(data.error);
   }
   return data;
@@ -51,6 +51,7 @@ function headers() {
 }
 function showIssuerChooser() {
   resetMeetings();
+  resetFilings();
   renderSettings();
   byId("portfolio").hidden = true;
   if (byId("auth")) byId("auth").hidden = true;
@@ -66,8 +67,9 @@ async function openIssuer(id) {
   if (!await loadPortfolio()) return;
   await loadIssuances(true);
   if (location.hash === "#meetings") await loadMeetings();
+  if (location.hash === "#filings") await loadFilings();
   byId("issuer-choice-panel").hidden = true;
-  const viewTitle = { "#activity": "activity-title", "#meetings": "meetings-title", "#settings": "settings-title" }[location.hash];
+  const viewTitle = { "#activity": "activity-title", "#meetings": "meetings-title", "#settings": "settings-title", "#filings": "filings-title" }[location.hash];
   byId(viewTitle ?? "dashboard-title")?.focus();
   byId("status").textContent = "Synthetic portfolio loaded. Changes are temporary.";
 }
@@ -159,6 +161,7 @@ byId("wallet-save").addEventListener("click", async () => {
 
 function resetPortal() {
   resetMeetings();
+  resetFilings();
   renderSettings();
   session = challengeId = portfolio = issuer = undefined;
   issuers = [];
@@ -364,4 +367,52 @@ function renderSettings(data) {
     row.textContent = purpose + ": " + count;
     return row;
   }));
+}
+
+let filingRows, filingFilter = "all", filingRequest = 0;
+function resetFilings() {
+  filingRequest++;
+  filingRows = undefined;
+  filingFilter = "all";
+  renderFilings();
+}
+
+function renderFilings() {
+  const status = byId("filing-status");
+  if (!status) return;
+  const rows = (filingRows ?? []).filter(row => filingFilter === "all" || row.status === filingFilter);
+  for (const filter of ["all", "draft", "archived"]) byId("filing-" + filter).setAttribute("aria-pressed", String(filter === filingFilter));
+  status.textContent = filingRows === undefined ? "Loading demo filings…" :
+    rows.length ? "" : filingFilter === "all" ? "No demo filings for this issuer." : "No demo filings match this filter.";
+  byId("filing-records").replaceChildren(...rows.map(({ form, title, status: filingStatus }) => {
+    const row = document.createElement("li");
+    const label = document.createElement("strong");
+    const text = document.createElement("span");
+    label.textContent = form;
+    text.textContent = title + " · " + (filingStatus === "draft" ? "Draft" : "Archived");
+    row.append(label, text);
+    return row;
+  }));
+}
+
+async function loadFilings() {
+  if (!byId("filing-status") || !session || !issuer || filingRows !== undefined) return;
+  const token = session, scope = issuer, requestId = ++filingRequest;
+  try {
+    const data = await request("/filings", { headers: headers() });
+    if (token !== session || scope !== issuer || requestId !== filingRequest) return;
+    filingRows = data.filings;
+    renderFilings();
+  } catch (error) {
+    if (token === session && scope === issuer && requestId === filingRequest) byId("filing-status").textContent = error.message;
+  }
+}
+
+if (byId("filings")) {
+  window.addEventListener("hashchange", () => { if (location.hash === "#filings") void loadFilings(); });
+  for (const filter of ["all", "draft", "archived"]) byId("filing-" + filter).addEventListener("click", () => {
+    filingFilter = filter;
+    renderFilings();
+    void loadFilings();
+  });
 }
