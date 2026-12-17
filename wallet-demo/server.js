@@ -26,16 +26,25 @@ function digest(message) {
   return createHash("sha256").update("Stellar Signed Message:\n").update(message, "utf8").digest();
 }
 const purposes = new Set(["Treasury", "Employee grants", "Restricted holdings", "Operating reserve"]);
-function demoMemberships(member, reader, otherMember) {
+function demoMemberships(member, reader, otherMember, multi = false) {
   const map = new Map();
   for (const [address, issuer, owner] of [[member, "example", true], [reader, "example", false], [otherMember, "second", true]]) {
     if (address === undefined && (!owner || issuer === "second")) continue;
     keyFor(address);
     if (map.has(address)) throw Error("Demo members must be distinct");
-    map.set(address, { issuer, permissions: new Set(owner ? ["portfolio:read", "portfolio:write"] : ["portfolio:read"]) });
+    map.set(address, { issuer, permissions: new Set(owner ? ["portfolio:read", "portfolio:write", "investors:read"] : ["portfolio:read", "investors:read"]) });
   }
+  if (multi) map.set(member, [
+    map.get(member),
+    { issuer: "second", permissions: new Set(["portfolio:read", "investors:read"]) }
+  ]);
   return map;
 }
+const investorFixtures = new Map([
+  ["example", [{ name: "Sample account A", id: "EX-001", type: "Individual" }, { name: "Sample account B", id: "EX-002", type: "Joint" }]],
+  ["second", [{ name: "Sample account C", id: "SE-001", type: "Trust" }]]
+]);
+
 function demoPortfolioStore() {
   const walletsByIssuer = new Map([
     ["example", [{ id: "demo-treasury", purpose: "Treasury", label: "Example treasury" }, { id: "demo-grants", purpose: "Employee grants", label: "Example grant pool" }, { id: "demo-restricted", purpose: "Restricted holdings", label: "Example restricted pool" }]],
@@ -52,9 +61,14 @@ function demoPortfolioStore() {
     }
   };
 }
-function app({ origin, member, reader, otherMember, now = Date.now, memberships = demoMemberships(member, reader, otherMember), portfolioStore = demoPortfolioStore() }) {
+function app({ origin, member, reader, otherMember, multi = false, now = Date.now, memberships = demoMemberships(member, reader, otherMember, multi), portfolioStore = demoPortfolioStore() }) {
   if (!/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/.test(origin)) throw Error("Loopback HTTP only");
   const titles = new Map([["example", "Example Issuer (synthetic)"], ["second", "Second Issuer (synthetic)"]]);
+  const grantsFor = address => {
+    const grants = memberships.get(address);
+    return (Array.isArray(grants) ? grants : [grants])
+      .filter(grant => titles.has(grant?.issuer) && grant.permissions.has("portfolio:read"));
+  };
   const challenges = new Map(), sessions = new Map();
   const token = () => randomBytes(32).toString("hex");
   const html = fs.readFileSync(path.join(__dirname, "index.html"));
@@ -85,15 +99,28 @@ function app({ origin, member, reader, otherMember, now = Date.now, memberships 
     for (const map of [challenges, sessions]) for (const [id, row] of map) if (row.expires <= time) map.delete(id);
     const auth = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization || "");
     const session = auth && sessions.get(auth[1]);
-    const access = session && memberships.get(session.address);
-    const current = access?.issuer === session?.issuer && titles.has(access?.issuer) ? access : undefined;
+    const grants = session ? grantsFor(session.address).filter(grant => session.issuers.has(grant.issuer)) : [];
+    const requested = req.headers["x-issuerlink-issuer"];
+    const scope = requested === undefined && session?.issuers.size === 1 ? session.issuers.values().next().value : requested;
+    const current = grants.find(grant => grant.issuer === scope);
+    if (req.method === "GET" && req.url === "/issuers") {
+      if (!session) return send(401, { error: "Sign in to view the issuer list" });
+      if (!grants.length) return send(403, { error: "No issuer access" });
+      return send(200, { issuers: grants.map(grant => ({ id: grant.issuer, name: titles.get(grant.issuer) })) });
+    }
+    if (req.method === "GET" && req.url === "/investors") {
+      if (!session) return send(401, { error: "Sign in to view investors" });
+      if (!current?.permissions.has("investors:read")) return send(403, { error: "No issuer investor access" });
+      return send(200, { investors: investorFixtures.get(current.issuer) });
+    }
     const route = /^\/portfolio\/wallets(?:\/([a-z0-9-]{1,64}))?$/.exec(req.url);
     const read = req.method === "GET" && req.url === "/portfolio";
     const create = req.method === "POST" && route && !route[1];
     const edit = req.method === "PATCH" && route && route[1];
     if (read || create || edit) {
-      if (!current?.permissions.has("portfolio:read")) return send(401, { error: "Sign in to view the portfolio" });
-      if (read) return send(200, { issuer: titles.get(current.issuer), canEdit: current.permissions.has("portfolio:write"), wallets: portfolioStore.list(current.issuer) });
+      if (!session || (requested === undefined && grants.length === 0)) return send(401, { error: "Sign in to view the portfolio" });
+      if (!current) return send(403, { error: "No issuer portfolio access" });
+      if (read) return send(200, { issuer: titles.get(current.issuer), canEdit: current.permissions.has("portfolio:write"), canReadInvestors: current.permissions.has("investors:read"), wallets: portfolioStore.list(current.issuer) });
       if (!current.permissions.has("portfolio:write")) return send(403, { error: "Portfolio access is read-only" });
     } else if (req.method !== "POST" || !["/challenge", "/verify", "/logout"].includes(req.url)) {
       return send(404, { error: "Not found" });
@@ -111,7 +138,7 @@ function app({ origin, member, reader, otherMember, now = Date.now, memberships 
       if (!body || Object.getPrototypeOf(body) !== Object.prototype) throw Error();
       if (create || edit) {
         // A membership can change while a request body is being read.
-        if (session.expires <= now() || memberships.get(session.address) !== current || !current.permissions.has("portfolio:write")) {
+        if (session.expires <= now() || sessions.get(auth[1]) !== session || !grantsFor(session.address).includes(current) || !current.permissions.has("portfolio:write")) {
           return send(403, { error: "No issuer portfolio write access" });
         }
         const keys = Object.keys(body).sort().join(",");
@@ -162,11 +189,11 @@ function app({ origin, member, reader, otherMember, now = Date.now, memberships 
       if (signature.toString("base64") !== body.signature || !verify(null, digest(challenge.message), keyFor(challenge.address), signature)) {
         return send(401, { error: "Invalid wallet signature" });
       }
-      const membership = memberships.get(challenge.address);
-      if (!titles.has(membership?.issuer) || !membership.permissions.has("portfolio:read")) return send(403, { error: "No issuer portfolio access" });
+      const permitted = grantsFor(challenge.address);
+      if (!permitted.length) return send(403, { error: "No issuer portfolio access" });
       if (sessions.size >= 64) return send(429, { error: "Too many sessions" });
       const sessionToken = token();
-      sessions.set(sessionToken, { address: challenge.address, issuer: membership.issuer, expires: now() + 300000 });
+      sessions.set(sessionToken, { address: challenge.address, issuers: new Set(permitted.map(grant => grant.issuer)), expires: now() + 300000 });
       return send(200, { session: sessionToken });
     } catch {
       return send(400, { error: "Invalid request" });
@@ -177,6 +204,6 @@ if (require.main === module) {
   const port = Number(process.env.ISSUERLINK_WALLET_DEMO_PORT || 4177);
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error("Invalid demo port");
   const origin = "http://127.0.0.1:" + port;
-  app({ origin, member: process.env.ISSUERLINK_WALLET_DEMO_MEMBER, reader: process.env.ISSUERLINK_WALLET_DEMO_READER, otherMember: process.env.ISSUERLINK_WALLET_DEMO_OTHER_MEMBER }).listen(port, "127.0.0.1", () => console.log("IssuerLink synthetic wallet demo: " + origin));
+  app({ origin, member: process.env.ISSUERLINK_WALLET_DEMO_MEMBER, reader: process.env.ISSUERLINK_WALLET_DEMO_READER, otherMember: process.env.ISSUERLINK_WALLET_DEMO_OTHER_MEMBER, multi: process.env.ISSUERLINK_WALLET_DEMO_MULTI_MEMBER === "1" }).listen(port, "127.0.0.1", () => console.log("IssuerLink synthetic wallet demo: " + origin));
 }
 module.exports = { app, keyFor, digest, demoMemberships };

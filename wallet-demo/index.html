@@ -17,6 +17,17 @@
   <button id="verify">Verify and view portfolio</button>
 </section>
 <p id="status" role="status"></p>
+    <section id="issuer-choice-panel" class="auth" aria-labelledby="issuer-choice-title" hidden>
+      <div class="auth-card">
+        <p class="eyebrow">Issuer workspace</p>
+        <h1 id="issuer-choice-title">Select an issuer</h1>
+        <p>Choose one of your authorized demo issuers.</p>
+        <label for="issuer-choice">Issuer</label>
+        <select id="issuer-choice"></select>
+        <button id="issuer-open" type="button">Open issuer</button>
+        <button id="issuer-sign-out" class="secondary" type="button">Sign out</button>
+      </div>
+    </section>
 <section id="portfolio" hidden>
   <h2 id="issuer"></h2>
   <ul id="wallets"></ul>
