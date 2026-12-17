@@ -134,3 +134,7 @@ Broker search
 - (parallel to scanning for standard avaliable to claim restricted stock which is legally granted and votable) (edited) 
 - (but still have automatic purchase statement/notifications for insider buys)
 - (where you have firm affiliations internal as a secondary dynamo index for balance check sweeps and pings at time of purchase or transfer gift per rolling week to check for misses into AFF CBs)
+
+## Interface documentation
+
+See the [IssuerLink interface inventory and publication boundary](docs/api-interfaces.md) for the current repository entry points and the process for reviewing a separate public contract.
