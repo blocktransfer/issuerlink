@@ -4,6 +4,7 @@
   const workspace = document.querySelector("#portfolio");
   if (!workspace) return;
   const activity = document.querySelector("#activity");
+  const meetings = document.querySelector("#meetings");
   const overview = document.querySelector("#workspace-overview");
   const nav = workspace.querySelector("nav");
 
@@ -12,17 +13,20 @@
     const selected = [...nav.querySelectorAll("a")].find(link => !link.hidden && link.hash === hash);
     const onActivity = selected?.hash === "#activity";
     activity.hidden = !onActivity;
-    overview.hidden = onActivity;
+    const onMeetings = selected?.hash === "#meetings";
+    meetings.hidden = !onMeetings;
+    document.getElementById("dashboard-title").hidden = onMeetings;
+    overview.hidden = onActivity || onMeetings;
     for (const link of nav.querySelectorAll("a")) {
       if (link === (selected ?? nav.querySelector("a"))) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }
     if (focus && !workspace.hidden) {
-      const target = activity.hidden ? document.getElementById(selected?.hash.slice(1) || "dashboard-title") : activity.querySelector("h2");
+      const target = onActivity ? activity.querySelector("h2") : onMeetings ? meetings.querySelector("h2") : document.getElementById(selected?.hash.slice(1) || "dashboard-title");
       if (target) {
         target.setAttribute("tabindex", "-1");
         target.focus({ preventScroll: true });
-        if (onActivity) window.scrollTo(0, 0);
+        if (onActivity || onMeetings) window.scrollTo(0, 0);
         else target.scrollIntoView({ block: "start" });
       }
     }

@@ -5,7 +5,7 @@ async function request(path, options) {
   const response = await fetch(path, options);
   const data = await response.json();
   if (!response.ok) {
-    if (response.status === 401 && ["/portfolio", "/issuers", "/investors", "/issuance-drafts"].some(route => path.startsWith(route))) resetPortal();
+    if (response.status === 401 && ["/portfolio", "/issuers", "/investors", "/issuance-drafts", "/meetings"].some(route => path.startsWith(route))) resetPortal();
     throw Error(data.error);
   }
   return data;
@@ -50,6 +50,7 @@ function headers() {
   return { Authorization: "Bearer " + session, ...(issuer ? { "X-IssuerLink-Issuer": issuer } : {}) };
 }
 function showIssuerChooser() {
+  resetMeetings();
   byId("portfolio").hidden = true;
   if (byId("auth")) byId("auth").hidden = true;
   byId("investor-rows")?.replaceChildren();
@@ -63,8 +64,9 @@ async function openIssuer(id) {
   issuer = id;
   if (!await loadPortfolio()) return;
   await loadIssuances(true);
+  if (location.hash === "#meetings") await loadMeetings();
   byId("issuer-choice-panel").hidden = true;
-  byId("dashboard-title")?.focus();
+  byId(location.hash === "#meetings" ? "meetings-title" : "dashboard-title")?.focus();
   byId("status").textContent = "Synthetic portfolio loaded. Changes are temporary.";
 }
 byId("issuer-open").addEventListener("click", async () => {
@@ -153,6 +155,7 @@ byId("wallet-save").addEventListener("click", async () => {
 
 
 function resetPortal() {
+  resetMeetings();
   session = challengeId = portfolio = issuer = undefined;
   issuers = [];
   byId("issuer-choice-panel").hidden = true;
@@ -279,3 +282,66 @@ byId("issuance-save")?.addEventListener("click", () => {
     consideration: [...byId("consideration-rows").children].map(row => row.readValues())
   }, byId("issuance-save"));
 });
+
+let meetingRows, meetingPeriod = "upcoming", meetingPage = 0, meetingRequest = 0;
+const meetingsPageSize = 3;
+function resetMeetings() {
+  meetingRequest++;
+  meetingRows = undefined;
+  meetingPeriod = "upcoming";
+  meetingPage = 0;
+  renderMeetings();
+}
+
+function renderMeetings() {
+  const status = byId("meeting-status");
+  if (!status) return;
+  const upcoming = meetingPeriod === "upcoming";
+  const rows = (meetingRows ?? []).filter(row => row.period === meetingPeriod);
+  const pages = Math.ceil(rows.length / meetingsPageSize);
+  byId("meeting-upcoming").setAttribute("aria-pressed", String(upcoming));
+  byId("meeting-archive").setAttribute("aria-pressed", String(!upcoming));
+  byId("meeting-pagination").hidden = pages < 2;
+  byId("meeting-previous").disabled = meetingPage === 0;
+  byId("meeting-next").disabled = meetingPage >= pages - 1;
+  byId("meeting-page").textContent = pages ? "Page " + (meetingPage + 1) + " of " + pages : "";
+  status.textContent = meetingRows === undefined ? "Loading demo meetings…" :
+    rows.length ? "" : upcoming ? "No upcoming demo meetings for this issuer." : "No archived demo meetings for this issuer.";
+  const page = rows.slice(meetingPage * meetingsPageSize, (meetingPage + 1) * meetingsPageSize);
+  byId("meeting-records").replaceChildren(...page.map(row => {
+    const li = document.createElement("li"), date = document.createElement("time"), title = document.createElement("span");
+    date.dateTime = row.date;
+    date.textContent = row.date;
+    title.textContent = row.title;
+    li.append(date, title);
+    return li;
+  }));
+}
+
+async function loadMeetings() {
+  if (!byId("meeting-status") || !session || !issuer || meetingRows !== undefined) return;
+  const token = session, scope = issuer, requestId = ++meetingRequest;
+  try {
+    const data = await request("/meetings", { headers: headers() });
+    if (token !== session || scope !== issuer || requestId !== meetingRequest) return;
+    meetingRows = data.meetings;
+    renderMeetings();
+  } catch (error) {
+    if (token === session && scope === issuer && requestId === meetingRequest) byId("meeting-status").textContent = error.message;
+  }
+}
+
+if (byId("meetings")) {
+  window.addEventListener("hashchange", () => { if (location.hash === "#meetings") void loadMeetings(); });
+  for (const period of ["upcoming", "archive"]) byId("meeting-" + period).addEventListener("click", () => {
+    meetingPeriod = period;
+    meetingPage = 0;
+    renderMeetings();
+    void loadMeetings();
+  });
+  byId("meeting-previous").addEventListener("click", () => { if (meetingPage > 0) { meetingPage--; renderMeetings(); } });
+  byId("meeting-next").addEventListener("click", () => {
+    const count = meetingRows.filter(row => row.period === meetingPeriod).length;
+    if ((meetingPage + 1) * meetingsPageSize < count) { meetingPage++; renderMeetings(); }
+  });
+}

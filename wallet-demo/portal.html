@@ -42,7 +42,7 @@
         <button id="issuer-sign-out" class="secondary" type="button">Sign out</button>
       </div>
     </section>
-    <section id="portfolio" class="workspace" hidden aria-labelledby="dashboard-title">
+    <section id="portfolio" class="workspace" hidden aria-label="Issuer workspace">
       <aside class="sidebar">
         <div class="brand"><img src="/portal-assets/imgImage2.png" alt="IssuerLink" width="83" height="83"></div>
         <nav aria-label="Issuer workspace">
@@ -50,7 +50,7 @@
           <a id="investor-nav" href="#investors-title" hidden><img alt="" src="/portal-assets/imgBarChartSteps.svg">Investors</a>
           <a href="#activity"><img alt="" src="/portal-assets/imgHddRack.svg">Activity</a>
           <a id="offerings-nav" href="#issuance-title" hidden><img alt="" src="/portal-assets/imgWallet.svg">Offerings</a>
-          <span><img alt="" src="/portal-assets/imgCalendarEvent.svg">Meetings <small>Unavailable</small></span>
+          <a href="#meetings"><img alt="" src="/portal-assets/imgCalendarEvent.svg">Meetings</a>
           <span><img alt="" src="/portal-assets/imgBuildings.svg">Settings <small>Unavailable</small></span>
           <a href="#wallet-title">Wallet portfolio</a>
         </nav>
@@ -119,6 +119,33 @@
         <section id="activity" aria-labelledby="activity-title" hidden>
           <h2 id="activity-title" tabindex="-1">Activity</h2>
           <p class="activity-disclaimer">Synthetic activity and insights. No live trades, transfers, or investor information.</p>
+        </section>
+        <section id="meetings" aria-labelledby="meetings-title" hidden>
+          <div class="activity-pair">
+            <article class="activity-card meeting-card">
+              <h2 id="meetings-title" tabindex="-1">Meetings</h2>
+              <p class="activity-disclaimer">Read-only schedule for the selected demo issuer. All dates and meetings are fictional.</p>
+              <p id="meeting-status" role="status">Loading demo meetings…</p>
+              <ol id="meeting-records" class="activity-log"></ol>
+              <div id="meeting-pagination" class="activity-pager" hidden>
+                <button id="meeting-previous" class="activity-chip" type="button" aria-label="Previous meetings page">Previous</button>
+                <span id="meeting-page" aria-live="polite"></span>
+                <img alt="" src="/portal-assets/imgGroup222.svg">
+                <button id="meeting-next" class="activity-next" type="button" aria-label="Next meetings page">
+                  <img class="activity-next-background" alt="" src="/portal-assets/imgEllipse1.svg">
+                  <img alt="" src="/portal-assets/imgVector.svg">
+                </button>
+              </div>
+            </article>
+            <aside class="activity-insights meeting-context" aria-labelledby="meeting-view-title">
+              <h3 id="meeting-view-title">Meeting views</h3>
+              <div class="activity-ranges" role="group" aria-label="Meeting time period">
+                <button id="meeting-upcoming" class="activity-chip" type="button" aria-pressed="true">Upcoming</button>
+                <button id="meeting-archive" class="activity-chip" type="button" aria-pressed="false">Archive</button>
+              </div>
+              <p>Browse dates and past entries. Registration, voting, and streams are not connected.</p>
+            </aside>
+          </div>
         </section>
       </div>
     </section>

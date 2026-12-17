@@ -275,3 +275,31 @@ test("Activity shell and exact local assets load without exposing issuer data", 
   assert.equal((await fetch(origin + "/portal-assets/unknown.svg")).status, 404);
   assert.equal((await fetch(origin + "/portfolio")).status, 401);
 });
+
+test("synthetic meetings are read-only and isolated to the authorized issuer", async t => {
+  const { member, reader, memberships, origin, post, challenge } = await fixture(t);
+  const exampleGrant = memberships.get(member.address);
+  memberships.set(member.address, [exampleGrant, { issuer: "second", permissions: new Set(["portfolio:read"]) }]);
+  async function login(wallet) {
+    const ch = await challenge(wallet);
+    return (await (await post("/verify", { id: ch.id, signature: wallet.sign(ch.message) })).json()).session;
+  }
+  const token = await login(member), readerToken = await login(reader);
+  const get = (bearer, issuer) => fetch(origin + "/meetings", {
+    headers: { Authorization: "Bearer " + bearer, ...(issuer ? { "X-IssuerLink-Issuer": issuer } : {}) }
+  });
+  assert.equal((await fetch(origin + "/meetings")).status, 401);
+  assert.equal((await get(token)).status, 403);
+  assert.equal((await get(readerToken, "second")).status, 403);
+  assert.equal((await get(token, "missing")).status, 403);
+  const example = await (await get(token, "example")).json();
+  assert.equal(example.meetings.filter(row => row.period === "upcoming").length, 2);
+  assert.equal(example.meetings.filter(row => row.period === "archive").length, 4);
+  assert.deepEqual(await (await get(token, "second")).json(), { meetings: [] });
+  const deniedWrite = await fetch(origin + "/meetings", {
+    method: "POST", headers: { Origin: origin, Authorization: "Bearer " + token, "X-IssuerLink-Issuer": "example", "Content-Type": "application/json" }, body: "{}"
+  });
+  assert.equal(deniedWrite.status, 404);
+  memberships.set(member.address, [exampleGrant]);
+  assert.equal((await get(token, "second")).status, 403);
+});

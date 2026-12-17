@@ -113,6 +113,15 @@ function app({ origin, member, reader, otherMember, multi = false, now = Date.no
       if (!grants.length) return send(403, { error: "No issuer access" });
       return send(200, { issuers: grants.map(grant => ({ id: grant.issuer, name: titles.get(grant.issuer) })) });
     }
+    if (req.method === "GET" && req.url === "/meetings") {
+      if (!session) return send(401, { error: "Sign in to view meetings" });
+      if (!current) return send(403, { error: "No issuer meeting access" });
+      const demoMeetings = [[14, "Upcoming annual meeting"], [35, "Upcoming governance briefing"], [-12, "Annual meeting archive"], [-45, "Governance briefing archive"], [-90, "Investor briefing archive"], [-130, "Quarterly update archive"]];
+      const meetings = current.issuer === "example" ? demoMeetings.map(([offset, title]) => ({
+        title, date: new Date(time + offset * 86_400_000).toISOString().slice(0, 10), period: offset > 0 ? "upcoming" : "archive"
+      })) : [];
+      return send(200, { meetings });
+    }
     if (req.method === "GET" && req.url === "/investors") {
       if (!session) return send(401, { error: "Sign in to view investors" });
       if (!current?.permissions.has("investors:read")) return send(403, { error: "No issuer investor access" });
