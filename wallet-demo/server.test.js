@@ -342,3 +342,52 @@ test("Filings are synthetic, issuer-scoped and read-only", async t => {
   memberships.set(member.address, [grant]);
   assert.equal((await get(token, "second")).status, 403);
 });
+
+test("Issuer records link from the portal and remain synthetic, scoped, and read-only", async t => {
+  const { origin, member, reader, memberships, challenge, post } = await fixture(t);
+  const grant = memberships.get(member.address);
+  const second = { issuer: "second", permissions: new Set(["portfolio:read"]) };
+  memberships.set(member.address, [grant, second]);
+  async function login(wallet) {
+    const ch = await challenge(wallet);
+    return (await (await post("/verify", { id: ch.id, signature: wallet.sign(ch.message) })).json()).session;
+  }
+  const authenticated = await login(member);
+  const readOnly = await login(reader);
+  const page = await (await fetch(origin + "/portal")).text();
+  const navigation = await (await fetch(origin + "/activity.js")).text();
+  for (const [view, title] of [
+    ["dividends", "Cash distribution example"],
+    ["insider-trading", "Reporting example"],
+    ["restricted-shares", "Holding restriction example"]
+  ]) {
+    assert.ok(page.includes('href="#' + view + '"'));
+    assert.ok(page.includes('id="' + view + '" aria-labelledby="' + view + '-title" hidden'));
+    assert.ok(navigation.includes('["#' + view + '"'));
+    assert.ok(!page.includes(title));
+    const url = origin + "/issuer-records/" + view;
+    const get = (token, scope, method = "GET") => fetch(url, {
+      method, headers: {
+        ...(token ? { Authorization: "Bearer " + token } : {}),
+        ...(scope ? { "X-IssuerLink-Issuer": scope } : {})
+      }
+    });
+    assert.equal((await get()).status, 401);
+    assert.equal((await get(authenticated)).status, 403);
+    assert.equal((await get(readOnly, "second")).status, 403);
+    assert.deepEqual(await (await get(authenticated, "second")).json(), { records: [] });
+    for (const token of [authenticated, readOnly]) {
+      const { records } = await (await get(token, "example")).json();
+      assert.equal(records.length, 1);
+      assert.equal(records[0].title, title);
+      assert.deepEqual(Object.keys(records[0]).sort(), ["detail", "status", "title"]);
+    }
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+      assert.equal((await get(authenticated, "example", method)).status, 404);
+    }
+  }
+  memberships.set(member.address, [grant]);
+  assert.equal((await fetch(origin + "/issuer-records/dividends", { headers: {
+    Authorization: "Bearer " + authenticated, "X-IssuerLink-Issuer": "second"
+  } })).status, 403);
+});

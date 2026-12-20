@@ -33,3 +33,7 @@ service. Authentication remains manual SEP-53; no QR pairing is simulated.
 ### Proposed issuance (synthetic only)
 
 The styled portal can record one to six demo consideration items and a proposed whole-share quantity. It keeps fiat and non-fiat values as exact decimal strings, with no currency conversion or claim about a real payment. Owner permissions allow saving an issuer-scoped draft and submitting it for review. Marking it reviewed requires a separate explicit confirmation from a session with review permission. All records and the timestamped timeline are in memory. Review is not settlement, authorization to issue securities, a ledger change, or a real approval workflow. This first slice does not identify security issuers, look up CIKs, record personal information, or issue shares.
+
+### Dividends, insider trading, and restricted shares
+
+These three workspace views are local, read-only previews based on the existing portal's component styles, not verified Figma replicas. After signing in, select an issuer and use its navigation links to open each view. The fictional example issuer has illustrative records; the second demo issuer has none. Refresh retrieves only the selected issuer's records. Switching issuers or signing out clears the current preview. Nothing is reported, paid, traded, approved, or released, and there is no production or external-system connection.

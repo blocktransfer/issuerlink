@@ -53,6 +53,9 @@
           <a href="#meetings"><img alt="" src="/portal-assets/imgCalendarEvent.svg">Meetings</a>
           <a href="#settings"><img alt="" src="/portal-assets/imgBuildings.svg">Settings</a>
           <a href="#filings">Filings</a>
+          <a href="#dividends">Dividends</a>
+          <a href="#insider-trading">Insider Trading</a>
+          <a href="#restricted-shares">Restricted Shares</a>
           <a href="#wallet-title">Wallet portfolio</a>
         </nav>
         <footer>IssuerLink · Local demo</footer>
@@ -167,6 +170,33 @@
               <a href="#wallet-title">View wallet portfolio</a>
             </aside>
           </div>
+        </section>
+        <section id="dividends" aria-labelledby="dividends-title" hidden>
+          <article class="card">
+            <h2 id="dividends-title" tabindex="-1">Dividends</h2>
+            <p>Read-only preview using fictional records for the selected issuer.</p>
+            <p id="dividends-status" role="status"></p>
+            <ul id="dividends-records" class="filing-records"></ul>
+            <button type="button" id="dividends-refresh">Refresh records</button>
+          </article>
+        </section>
+        <section id="insider-trading" aria-labelledby="insider-trading-title" hidden>
+          <article class="card">
+            <h2 id="insider-trading-title" tabindex="-1">Insider Trading</h2>
+            <p>Read-only preview using fictional records for the selected issuer.</p>
+            <p id="insider-trading-status" role="status"></p>
+            <ul id="insider-trading-records" class="filing-records"></ul>
+            <button type="button" id="insider-trading-refresh">Refresh records</button>
+          </article>
+        </section>
+        <section id="restricted-shares" aria-labelledby="restricted-shares-title" hidden>
+          <article class="card">
+            <h2 id="restricted-shares-title" tabindex="-1">Restricted Shares</h2>
+            <p>Read-only preview using fictional records for the selected issuer.</p>
+            <p id="restricted-shares-status" role="status"></p>
+            <ul id="restricted-shares-records" class="filing-records"></ul>
+            <button type="button" id="restricted-shares-refresh">Refresh records</button>
+          </article>
         </section>
         <section id="filings" aria-labelledby="filings-title" hidden>
           <div class="activity-pair">

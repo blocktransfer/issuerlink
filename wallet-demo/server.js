@@ -26,6 +26,11 @@ function keyFor(address) {
 function digest(message) {
   return createHash("sha256").update("Stellar Signed Message:\n").update(message, "utf8").digest();
 }
+const demoRecords = new Map([
+  ["/issuer-records/dividends", { title: "Cash distribution example", status: "Scheduled", detail: "Illustrative record date: 2030-06-15. No payout is scheduled." }],
+  ["/issuer-records/insider-trading", { title: "Reporting example", status: "Needs review", detail: "Fictional internal review item. No trade is submitted or cleared." }],
+  ["/issuer-records/restricted-shares", { title: "Holding restriction example", status: "Restricted", detail: "Fictional restriction record. No restriction is released." }],
+]);
 const purposes = new Set(["Treasury", "Employee grants", "Restricted holdings", "Operating reserve"]);
 function demoMemberships(member, reader, otherMember, multi = false) {
   const map = new Map();
@@ -112,6 +117,11 @@ function app({ origin, member, reader, otherMember, multi = false, now = Date.no
       if (!session) return send(401, { error: "Sign in to view the issuer list" });
       if (!grants.length) return send(403, { error: "No issuer access" });
       return send(200, { issuers: grants.map(grant => ({ id: grant.issuer, name: titles.get(grant.issuer) })) });
+    }
+    if (req.method === "GET" && demoRecords.has(req.url)) {
+      if (!session) return send(401, { error: "Sign in to view issuer records" });
+      if (!current?.permissions.has("portfolio:read")) return send(403, { error: "No issuer record access" });
+      return send(200, { records: current.issuer === "example" ? [demoRecords.get(req.url)] : [] });
     }
     if (req.method === "GET" && req.url === "/filings") {
       if (!session) return send(401, { error: "Sign in to view filings" });
