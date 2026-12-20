@@ -9,6 +9,9 @@
     ["#meetings", document.querySelector("#meetings")],
     ["#settings", document.querySelector("#settings")],
     ["#filings", document.querySelector("#filings")],
+    ["#dividends", document.querySelector("#dividends")],
+    ["#insider-trading", document.querySelector("#insider-trading")],
+    ["#restricted-shares", document.querySelector("#restricted-shares")],
   ]);
   const overview = document.querySelector("#workspace-overview");
   const nav = workspace.querySelector("nav");
