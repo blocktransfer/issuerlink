@@ -81,3 +81,26 @@ test("reselecting the same issuer does not apply its previous pending response",
   assert.equal(nodes.get("issuance").hidden, true);
   assert.equal(nodes.get("issuance-fields").hidden, true);
 });
+
+test("a delayed unauthorized reply from an earlier visit cannot reset the same issuer", async () => {
+  let respond;
+  const { nodes, run } = fixture(() => new Promise(resolve => { respond = resolve; }));
+  run('session = "current"; issuer = "first";');
+  const response = run('request("/issuer-records/dividends", { headers: headers() })');
+  run('showIssuerChooser(); issuer = "first";');
+  nodes.get("issuer").textContent = "Current workspace";
+  respond(expired());
+  await assert.rejects(response, /Sign in again/);
+  assert.equal(run("session"), "current");
+  assert.equal(nodes.get("issuer").textContent, "Current workspace");
+});
+
+test("an unauthorized reply for the current issuer-records visit clears the workspace", async () => {
+  const { nodes, run } = fixture(async () => expired());
+  run('session = "current"; issuer = "first";');
+  nodes.get("issuance-quantity").value = "300";
+  await assert.rejects(run('request("/issuer-records/restricted-shares", { headers: headers() })'), /Sign in again/);
+  assert.equal(run("session"), undefined);
+  assert.equal(nodes.get("issuance-quantity").value, "");
+  assert.equal(nodes.get("portfolio").hidden, true);
+});

@@ -1,12 +1,15 @@
 "use strict";
 const byId = (id) => document.getElementById(id);
 let challengeId, session, portfolio, issuer, issuers = [], issuerGeneration = 0;
+const recordViews = new Set(["dividends", "insider-trading", "restricted-shares"]);
+const recordRequests = new Map();
+const activeRecordView = () => location.hash.slice(1);
 async function request(path, options) {
-  const requestSession = session;
+  const issuedSession = session, issuedIssuer = issuer, issuedGeneration = issuerGeneration;
   const response = await fetch(path, options);
   const data = await response.json();
   if (!response.ok) {
-    if (response.status === 401 && requestSession && requestSession === session && ["/portfolio", "/issuers", "/investors", "/issuance-drafts", "/meetings", "/filings"].some(route => path.startsWith(route))) resetPortal();
+    if (response.status === 401 && issuedSession && issuedSession === session && issuedIssuer === issuer && issuedGeneration === issuerGeneration && ["/portfolio", "/issuers", "/investors", "/issuance-drafts", "/meetings", "/filings", "/issuer-records/"].some(route => path.startsWith(route))) resetPortal();
     throw Error(data.error);
   }
   return data;
@@ -22,6 +25,7 @@ async function click(progress, action) {
   finally { byId("request").disabled = byId("verify").disabled = false; }
 }
 byId("request").addEventListener("click", () => click("Requesting a challenge…", async () => {
+  resetIssuerRecords();
   session = issuer = undefined;
   issuers = [];
   byId("issuer-choice-panel").hidden = true;
@@ -57,6 +61,7 @@ function showIssuerChooser() {
   resetIssuance();
   resetMeetings();
   resetFilings();
+  resetIssuerRecords();
   renderSettings();
   byId("portfolio").hidden = true;
   if (byId("auth")) byId("auth").hidden = true;
@@ -68,6 +73,7 @@ function showIssuerChooser() {
   choice.focus();
 }
 async function openIssuer(id) {
+  resetIssuerRecords();
   issuer = id;
   const generation = ++issuerGeneration;
   if (!await loadPortfolio()) return;
@@ -78,7 +84,8 @@ async function openIssuer(id) {
   if (generation !== issuerGeneration) return;
   byId("issuer-choice-panel").hidden = true;
   const viewTitle = { "#activity": "activity-title", "#meetings": "meetings-title", "#settings": "settings-title", "#filings": "filings-title" }[location.hash];
-  byId(viewTitle ?? "dashboard-title")?.focus();
+  byId(viewTitle ?? (recordViews.has(activeRecordView()) ? activeRecordView() + "-title" : "dashboard-title"))?.focus();
+  void loadIssuerRecords();
   byId("status").textContent = "Synthetic portfolio loaded. Changes are temporary.";
 }
 byId("issuer-open").addEventListener("click", async () => {
@@ -172,6 +179,7 @@ function resetPortal() {
   resetIssuance();
   resetMeetings();
   resetFilings();
+  resetIssuerRecords();
   renderSettings();
   session = challengeId = portfolio = issuer = undefined;
   issuers = [];
@@ -431,4 +439,45 @@ if (byId("filings")) {
     renderFilings();
     void loadFilings();
   });
+}
+
+function resetIssuerRecords() {
+  recordRequests.clear();
+  for (const view of recordViews) {
+    byId(view + "-records")?.replaceChildren();
+    const status = byId(view + "-status");
+    if (status) status.textContent = "";
+  }
+}
+
+async function loadIssuerRecords(view = activeRecordView()) {
+  if (!recordViews.has(view) || !session || !issuer || byId("portfolio").hidden) return;
+  const status = byId(view + "-status"), list = byId(view + "-records");
+  if (!status || !list) return;
+  const token = session, scope = issuer, requestId = Symbol();
+  recordRequests.set(view, requestId);
+  const isCurrent = () => token === session && scope === issuer && recordRequests.get(view) === requestId;
+  list.replaceChildren();
+  status.textContent = "Loading demo records…";
+  try {
+    const { records } = await request("/issuer-records/" + view, { headers: headers() });
+    if (!isCurrent()) return;
+    list.replaceChildren(...records.map(record => {
+      const row = document.createElement("li");
+      const label = document.createElement("strong");
+      const detail = document.createElement("span");
+      label.textContent = record.title + " · " + record.status;
+      detail.textContent = record.detail;
+      row.append(label, detail);
+      return row;
+    }));
+    status.textContent = records.length ? "" : "No demo records for this issuer.";
+  } catch {
+    if (isCurrent()) status.textContent = "Could not load records. Try Refresh records.";
+  }
+}
+
+if ([...recordViews].some(view => byId(view))) {
+  window.addEventListener("hashchange", () => { void loadIssuerRecords(); });
+  for (const view of recordViews) byId(view + "-refresh")?.addEventListener("click", () => { void loadIssuerRecords(view); });
 }
