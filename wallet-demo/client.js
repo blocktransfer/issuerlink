@@ -1,15 +1,15 @@
 "use strict";
 const byId = (id) => document.getElementById(id);
-let challengeId, session, portfolio, issuer, issuers = [];
+let challengeId, session, portfolio, issuer, issuers = [], issuerGeneration = 0;
 const recordViews = new Set(["dividends", "insider-trading", "restricted-shares"]);
 const recordRequests = new Map();
 const activeRecordView = () => location.hash.slice(1);
 async function request(path, options) {
-  const issuedSession = session, issuedIssuer = issuer;
+  const issuedSession = session, issuedIssuer = issuer, issuedGeneration = issuerGeneration;
   const response = await fetch(path, options);
   const data = await response.json();
   if (!response.ok) {
-    if (response.status === 401 && issuedSession === session && issuedIssuer === issuer && ["/portfolio", "/issuers", "/investors", "/issuance-drafts", "/meetings", "/filings", "/issuer-records/"].some(route => path.startsWith(route))) resetPortal();
+    if (response.status === 401 && issuedSession && issuedSession === session && issuedIssuer === issuer && issuedGeneration === issuerGeneration && ["/portfolio", "/issuers", "/investors", "/issuance-drafts", "/meetings", "/filings", "/issuer-records/"].some(route => path.startsWith(route))) resetPortal();
     throw Error(data.error);
   }
   return data;
@@ -55,6 +55,10 @@ function headers() {
   return { Authorization: "Bearer " + session, ...(issuer ? { "X-IssuerLink-Issuer": issuer } : {}) };
 }
 function showIssuerChooser() {
+  const previousIssuer = issuer;
+  issuerGeneration++;
+  issuer = undefined;
+  resetIssuance();
   resetMeetings();
   resetFilings();
   resetIssuerRecords();
@@ -64,17 +68,20 @@ function showIssuerChooser() {
   byId("investor-rows")?.replaceChildren();
   const choice = byId("issuer-choice");
   choice.replaceChildren(...issuers.map(({ id, name }) => new Option(name, id)));
-  if (issuer) choice.value = issuer;
+  if (previousIssuer) choice.value = previousIssuer;
   byId("issuer-choice-panel").hidden = false;
   choice.focus();
 }
 async function openIssuer(id) {
   resetIssuerRecords();
   issuer = id;
+  const generation = ++issuerGeneration;
   if (!await loadPortfolio()) return;
   await loadIssuances(true);
+  if (generation !== issuerGeneration) return;
   if (location.hash === "#meetings") await loadMeetings();
   if (location.hash === "#filings") await loadFilings();
+  if (generation !== issuerGeneration) return;
   byId("issuer-choice-panel").hidden = true;
   const viewTitle = { "#activity": "activity-title", "#meetings": "meetings-title", "#settings": "settings-title", "#filings": "filings-title" }[location.hash];
   byId(viewTitle ?? (recordViews.has(activeRecordView()) ? activeRecordView() + "-title" : "dashboard-title"))?.focus();
@@ -99,13 +106,13 @@ function updateFields() {
   byId("wallet-purpose").value = selected?.purpose || "Treasury";
 }
 async function loadPortfolio() {
-  const token = session, scope = issuer;
+  const token = session, scope = issuer, generation = issuerGeneration;
   const scopedHeaders = headers();
   const data = await request("/portfolio", { headers: scopedHeaders });
   let investors = [];
   const hasRoster = Boolean(byId("investor-rows")) && data.canReadInvestors;
   if (hasRoster) ({ investors } = await request("/investors", { headers: scopedHeaders }));
-  if (token !== session || scope !== issuer) return false;
+  if (token !== session || scope !== issuer || generation !== issuerGeneration) return false;
   portfolio = data;
   renderSettings(portfolio);
   byId("issuer").textContent = portfolio.issuer;
@@ -168,6 +175,8 @@ byId("wallet-save").addEventListener("click", async () => {
 
 
 function resetPortal() {
+  issuerGeneration++;
+  resetIssuance();
   resetMeetings();
   resetFilings();
   resetIssuerRecords();
@@ -233,19 +242,25 @@ function addConsideration() {
   row.append(legend, type, amount, currency, remove);
   rows.append(row);
 }
+function resetIssuance() {
+  const panel = byId("issuance");
+  if (!panel) return;
+  panel.hidden = byId("offerings-nav").hidden = byId("issuance-fields").hidden = true;
+  byId("issuance-records").replaceChildren();
+  byId("consideration-rows").replaceChildren();
+  byId("issuance-quantity").value = "";
+}
+
 async function loadIssuances(reset = false) {
   const panel = byId("issuance");
   if (!panel) return;
-  const token = session, scope = issuer;
+  const token = session, scope = issuer, generation = issuerGeneration;
   if (reset) {
-    panel.hidden = byId("offerings-nav").hidden = true;
-    byId("issuance-records").replaceChildren();
-    byId("consideration-rows").replaceChildren();
-    byId("issuance-quantity").value = "";
+    resetIssuance();
     addConsideration();
   }
   const data = await request("/issuance-drafts", { headers: headers() });
-  if (token !== session || scope !== issuer) return;
+  if (token !== session || scope !== issuer || generation !== issuerGeneration) return;
   const labels = { draft: "Draft", "awaiting-review": "Awaiting human review", reviewed: "Reviewed in demo" };
   byId("issuance-fields").hidden = !data.canWrite;
   byId("issuance-records").replaceChildren(...data.drafts.map(record => {
@@ -267,7 +282,7 @@ async function loadIssuances(reset = false) {
       button.type = "button";
       button.textContent = review ? "Confirm demo review" : "Submit for human review";
       button.addEventListener("click", () => {
-        if (token !== session || scope !== issuer) return;
+        if (token !== session || scope !== issuer || generation !== issuerGeneration) return;
         if (review && !window.confirm("Mark this synthetic draft reviewed? No shares or funds will move.")) return;
         void saveIssuance("/issuance-drafts/" + record.id + "/" + (review ? "review" : "submit"), review ? { confirmed: true } : {}, button);
       });
@@ -278,17 +293,17 @@ async function loadIssuances(reset = false) {
   panel.hidden = byId("offerings-nav").hidden = false;
 }
 async function saveIssuance(path, body, button) {
-  const token = session, scope = issuer;
+  const token = session, scope = issuer, generation = issuerGeneration;
   button.disabled = true;
   try {
     await request(path, {
       method: "POST", headers: { ...headers(), "Content-Type": "application/json" }, body: JSON.stringify(body)
     });
-    if (token !== session || scope !== issuer) return;
+    if (token !== session || scope !== issuer || generation !== issuerGeneration) return;
     await loadIssuances(path === "/issuance-drafts");
-    if (token === session && scope === issuer) byId("status").textContent = "Demo record updated. No shares or funds moved.";
+    if (token === session && scope === issuer && generation === issuerGeneration) byId("status").textContent = "Demo record updated. No shares or funds moved.";
   } catch (error) {
-    if (token === session && scope === issuer) byId("status").textContent = error.message;
+    if (token === session && scope === issuer && generation === issuerGeneration) byId("status").textContent = error.message;
   } finally { button.disabled = false; }
 }
 byId("consideration-add")?.addEventListener("click", addConsideration);
